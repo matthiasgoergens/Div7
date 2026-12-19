@@ -364,7 +364,8 @@ theorem lower_of_hyp {f : Nat} (hyp : HypC (List.range 7) f) (s : String)
     ⟨[], [], by simpa using (hr W).mpr hdiv, rs_nil (by decide)⟩
   omega
 
-theorem hv_seven : hv 7 (List.range 7) = 241 := by native_decide
+set_option maxRecDepth 100000 in
+theorem hv_seven : hv 7 (List.range 7) = 241 := by decide +kernel
 
 /-- Every pattern that `grep -x -E` matches exactly against the multiples of 7
 has at least 241 characters. -/
