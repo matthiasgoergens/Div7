@@ -98,7 +98,14 @@ def run(b, n, m, maxw, mult=None, target=None, verbose=True):
         if w == 1:
             for d in range(b):
                 for i in range(n):
-                    add(i, delta(i, d), 1, 1 << (off[1] + d), str(d))
+                    j = delta(i, d)
+                    if target is not None:
+                        # only edges a walk of P(ti, T, tj) can use
+                        if not (i == ti or (tmask >> i) & 1):
+                            continue
+                        if not (j == tj or (tmask >> j) & 1):
+                            continue
+                    add(i, j, 1, 1 << (off[1] + d), str(d))
         for a in range(1, w):
             # concatenation
             for (i, k), xs in list(bylen[a].items()):

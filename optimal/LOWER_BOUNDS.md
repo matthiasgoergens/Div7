@@ -185,3 +185,37 @@ both vertices, so it does not beat 16 but shows the bookkeeping is subtle.
 If a statement of this kind is proved, the position bound for 7 residues is
 4096, and the same bookkeeping with operator and parenthesis counts is what
 an exact proof of 8875 (core) and then 10791 (digits) would be built on.
+
+## More small cases, and the literature
+
+`width_search.py` with target `P(i, T, j)` (atoms restricted to the edges
+such walks can use):
+
+| intermediates | state elimination | proved minimum positions |
+|---|---|---|
+| 1 | 4 | 4 |
+| 2 | 16 | 16 (m = 6, 8 s, frontier saturates at 1303 entries) |
+| 3 | 64 | > 8 (stopped; frontier triples per level) |
+
+The core problem is the one studied by Ehrenfeucht and Zeiger,
+"Complexity Measures for Regular Expressions", JCSS 12 (1976) 134-146: all
+paths between two nodes of the complete graph on `n` nodes with distinct arc
+labels and self-loops. With `N` = number of symbol occurrences they prove
+
+    2^(n-1) <= N <= 6 * 4^(n-2)
+
+and star height exactly `n` (Cohen). Their lower bound (Theorem 4.1) is by
+induction on `n`: a single heavily pumped loop `g` forces, in any "normal"
+expression (their word for what Lemma 3 gives us for free), a minimal star
+`F*` based at some node `j` and a disjoint star `G*` covering a loop that
+misses `j`, each of size `2^(n-2)` by induction. That is a factor 2 per
+node; state elimination pays a factor 4 (avoid / before first visit / loop /
+after last visit). A search of later work (Gruber and Holzer 2008, Gelade
+and Neven, and surveys) found improvements for small alphabets but nothing
+closing this gap, so for 7 nodes the published bounds are 64 and, with our
+construction for closed walks, 4096.
+
+Consequence: an optimality proof for the golf needs a new lower-bound
+argument that gets the full factor 4 (at least for `n = 7`), plus exact
+accounting of operators, parentheses and the two-digit classes. The exact
+small cases above (4 and 16) are consistent with `4^|T|` being the truth.
