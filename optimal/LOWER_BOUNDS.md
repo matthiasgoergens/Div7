@@ -365,3 +365,50 @@ Why this does not transfer directly to mod 7: the table would need entries up
 to cost about 10,790, and dominance classes over words of bounded length
 explode long before that. The sibling shows that the proof architecture is
 right; the mod-7 case needs a far stronger shortcut than dominance.
+
+## Status of the factor 4 (December 2026)
+
+Nothing in this section is machine-checked.
+
+**Literature.** No exact value, and not even the base of the exponential, is
+known for the complete-graph walks language. Ehrenfeucht and Zeiger give
+roughly 2^(n-1) from below and 6·4^(n-2) from above. Cseresnyes and Seiwert
+(arXiv 2012.15617) bound the fixed-length binary divisibility languages, but
+their method replaces stars by ε and cannot see the infinite language.
+Vilander's game (arXiv 2109.08324) characterises regex size exactly and is
+therefore equivalent to exhaustive search.
+
+**Substitution is elimination.** Replacing every leaf x→y of an expression for
+T−c by `(x→y | x→c (c→c)* c→y)` gives 4·N(T−c) positions. This is state
+elimination with c removed first, so it is already inside the family that
+`opt.py` optimises over.
+
+**Intervals do not help.** In a typed expression `r{m,n}` with n ≥ 2 forces r
+to be a loop, so its language is contained in `r*`, and the full language
+never needs a bounded count.
+
+**What a proof would need.** For a vertex c, positions inside base-c stars are
+never used by walks that visit c at most once (an iteration is a non-empty
+closed walk at c, hence two visits). So
+
+    N(T) ≥ Cov(walks visiting c at most once) + (positions inside base-c stars).
+
+Both elimination extremes give 3·N(T−c) for the first term and N(T−c) for the
+second, for every c (in an elimination order c_1..c_t the base-c_k star bodies
+have total size 4^(k-1)·4^(t-k)). Two statements would therefore suffice:
+
+* (α) every typed expression whose language lies between "walks visiting c at
+  most once" and all walks has at least 3·N(T−c) positions;
+* (β) the base-c star bodies of a correct expression have total size at least
+  N(T−c).
+
+Neither is proved. Proving (α) by the same split on a second vertex produces
+problems with two capped vertices, where the analogue of (β) is false (the
+13-position example above), and after six levels it reaches simple-path covers
+on six vertices, which no search here can settle.
+
+**Counting by letter deletion is weak.** Deleting letters gives, for every
+sub-digraph H, the constraint that the positions on letters of H number at
+least N(H). With all 35 triangles of K7 (N = 16 on 9 letters) the linear
+programme only yields about 65 positions, because the weight can sit on the
+loops.
