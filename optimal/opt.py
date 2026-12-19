@@ -209,6 +209,7 @@ def solve(N=7, base=10, forms=("last", "first", "star", "ends"), mult=None):
                             if c is not None and offer((i, T, j), c):
                                 changed = True
     full = (1 << N) - 1
+    solve.best = best
     return best[(0, full, 0)][ALT]
 
 
