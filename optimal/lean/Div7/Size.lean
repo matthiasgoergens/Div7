@@ -3,17 +3,17 @@ import Div7.Lower
 /-!
 # Size of a pattern: the number of its atoms
 
-`Sz r k`: the expression `r` can be written with at most `k` atoms (literal
-digits or bracket expressions), where `x+` counts the atoms of `x` once even
-though the parser expands it to `x x*`.  `parse_sz`: a pattern has at least as
-many characters as atoms.
+`Sz r k`: the atoms of `r` (literal digits and bracket expressions of digits)
+have total weight at most `k`, where a bracket with two or more digits weighs
+2 and `x+` counts the atoms of `x` once even though the parser expands it to
+`x x*`.  `parse_sz`: a pattern has at least as many characters as that weight.
 -/
 
 namespace Div7
 
 inductive Sz : Re → Nat → Prop
   | eps : Sz .eps 0
-  | set (S : List Char) : Sz (.set S) 1
+  | set (S : List Char) : (∀ c ∈ S, c ∈ digits) → Sz (.set S) (wt S)
   | cat {r s : Re} {a b : Nat} : Sz r a → Sz s b → Sz (.cat r s) (a + b)
   | alt {r s : Re} {a b : Nat} : Sz r a → Sz s b → Sz (.alt r s) (a + b)
   | star {r : Re} {a : Nat} : Sz r a → Sz (.star r) a
@@ -41,7 +41,7 @@ theorem sz_zero : ∀ {r : Re} {k : Nat}, Sz r k → k = 0 → ∀ w, Matches r 
   intro r k h
   induction h with
   | eps => intro _ w hw; cases hw; rfl
-  | set S => intro h; cases h
+  | set S _ => intro h; unfold wt at h; split at h <;> omega
   | cat _ _ ih1 ih2 =>
     intro hk w hw
     obtain ⟨u, v, rfl, hu, hv⟩ := matches_cat_iff.mp hw
@@ -61,6 +61,48 @@ theorem sz_zero : ∀ {r : Re} {k : Nat}, Sz r k → k = 0 → ∀ w, Matches r 
   | mono _ hle ih => intro hk; exact ih (by omega)
 
 /-! ## The parser consumes at least one character per atom -/
+
+theorem parseBracket_digits : ∀ (n : Nat) (acc cs : List Char) (S rest : List Char),
+    cs.length ≤ n → (∀ c ∈ acc, c ∈ digits) → parseBracket acc cs = some (S, rest) →
+    ∀ c ∈ S, c ∈ digits := by
+  intro n
+  induction n with
+  | zero =>
+    intro acc cs S rest hl _ h
+    cases cs with
+    | nil => simp [parseBracket] at h
+    | cons c cs => simp at hl
+  | succ n ih =>
+    intro acc cs S rest hl hacc h
+    unfold parseBracket at h
+    split at h
+    · split at h
+      · cases h
+      · cases h; exact hacc
+    · split at h
+      · rename_i hc
+        refine ih _ _ _ _ (by simp only [List.length_cons] at hl; omega) ?_ h
+        intro c hcm
+        rcases List.mem_append.mp hcm with hcm | hcm
+        · exact hacc c hcm
+        · exact (List.mem_filter.mp hcm).1
+      · split at h
+        · rename_i hc
+          refine ih _ _ _ _ (by simp only [List.length_cons] at hl ⊢; omega) ?_ h
+          intro c hcm
+          rcases List.mem_append.mp hcm with hcm | hcm
+          · exact hacc c hcm
+          · rw [List.mem_singleton.mp hcm]; exact hc
+        · cases h
+    · split at h
+      · rename_i hc
+        refine ih _ _ _ _ (by simp only [List.length_cons] at hl; omega) ?_ h
+        intro c hcm
+        rcases List.mem_append.mp hcm with hcm | hcm
+        · exact hacc c hcm
+        · rw [List.mem_singleton.mp hcm]; exact hc
+      · cases h
+    · cases h
 
 def ResS (r : Re) (rest : List Char) (budget : Nat) : Prop :=
   ∃ k, Sz r k ∧ k + rest.length ≤ budget
@@ -223,12 +265,15 @@ theorem invS : ∀ n, InvS n := by
               simp [hc] at h
               obtain ⟨rfl, rfl⟩ := h
               have := parseBracket_lt _ [] cs' S cs1 (Nat.le_refl _) hc
-              exact ⟨1, Sz.set S, by simp only [List.length_cons]; omega⟩
+              have := wt_le S
+              exact ⟨wt S, Sz.set S (parseBracket_digits _ [] cs' S cs1 (Nat.le_refl _) (by simp) hc), by simp only [List.length_cons]; omega⟩
           · rw [pAtom_lit n c cs' h1 h2] at h
             split at h
-            · simp at h
+            · rename_i hcd
+              simp at h
               obtain ⟨rfl, rfl⟩ := h
-              exact ⟨1, Sz.set _, by simp only [List.length_cons]; omega⟩
+              have hw : wt [c] = 1 := by simp [wt]
+              exact ⟨wt [c], Sz.set [c] (by simpa using hcd), by simp only [List.length_cons]; omega⟩
             · simp at h
 
 theorem parse_sz {s : String} {r : Re} (h : parse s = some r) : ∃ k, Sz r k ∧ k ≤ s.length := by

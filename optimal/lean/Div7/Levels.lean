@@ -3,16 +3,17 @@ import Div7.Double
 /-!
 # From the doubling step to a bound for the whole pattern
 
-`Hyp n f`: for every set `C` of `n` residues and every `i ∈ C` there is a
-closed walk at `i` inside `C` such that every typed expression covering it has
-at least `f` atoms.
+`HypC C f`: for every `i ∈ C` there is a closed walk at `i` inside `C` such
+that every typed expression covering it has weight at least `f` on the edges
+inside `C`.
 
-* `hyp_step`: `Hyp n f → Hyp (n + 1) (2 * f)`.
-* `hyp_one`: `Hyp 1 1`.
-* `hyp_three`: `Hyp 3 9` (a walk through all nine edges needs nine atoms).
-* `lower_of_hyp`: `Hyp 7 f` gives `f ≤` length of every pattern for the
-  multiples of 7.
-* `div7_lower_144`: at least 144 characters.
+* `hypC_single`: for one residue, the number of digits that loop there.
+* `hypC_step`: `f(C) ≥ f(C - l0) + f(C - j) + (digits leading from l0 to j or back)`
+  for some `l0 ≠ j` in `C`.
+* `hv`: the least value that this recurrence allows; `hv_seven`: it is 241 for
+  the seven residues.
+* `div7_lower_241`: every pattern for the multiples of 7 has at least 241
+  characters.
 -/
 
 namespace Div7
@@ -24,10 +25,6 @@ structure Walk (C : List Nat) (i : Nat) (w : List Char) : Prop where
   dig : ∀ c ∈ w, c ∈ digits
   closed : rs i w = i
   inside : Inside C i w
-
-def Hyp (n f : Nat) : Prop :=
-  ∀ C : List Nat, C.Nodup → C.length = n → (∀ c ∈ C, c < 7) → ∀ i ∈ C,
-    ∃ w, Walk C i w ∧ Hard f i w
 
 theorem edge_fin : ∀ p ∈ List.range 7, ∀ q ∈ List.range 7, ∃ d ∈ digits, rs p [d] = q := by
   decide
@@ -85,22 +82,70 @@ theorem dig_pw {w : List Char} (h : ∀ c ∈ w, c ∈ digits) : ∀ M, ∀ c �
     · exact h c hc
     · exact ih c hc
 
-/-! ## The walk of the next level -/
+/-! ## Walks -/
 
-theorem build {C : List Nat} {f i : Nat} {an : Nat → Nat} {wk : Nat → List Char} (M : Nat)
-    (hi : i ∈ C) (hi7 : i < 7)
-    (hyp : ∀ l ∈ C, Good1 C f l (an l) (wk l)) (hdig : ∀ l ∈ C, ∀ c ∈ wk l, c ∈ digits) :
-    ∀ L : List Nat, (∀ l ∈ L, l ∈ C) →
+/-- A closed walk at `i` inside `C` that reads every given (state, digit) pair. -/
+theorem tour {C : List Nat} {i : Nat} (hi : i ∈ C) (h7 : ∀ c ∈ C, c < 7) :
+    ∀ L : List (Nat × Char), (∀ p ∈ L, p.1 ∈ C ∧ p.2 ∈ digits ∧ rs p.1 [p.2] ∈ C) →
       ∃ W : List Char, (∀ c ∈ W, c ∈ digits) ∧ rs i W = i ∧ Inside C i W ∧ (L ≠ [] → W ≠ []) ∧
-        ∀ l ∈ L, ∃ p q, W = p ++ pw (wk l) M ++ q ∧ rs i p = an l := by
+        ∀ p ∈ L, ∃ x y, W = x ++ p.2 :: y ∧ rs i x = p.1 := by
+  have hi7 := h7 i hi
   intro L
   induction L with
   | nil =>
     intro _
     exact ⟨[], by simp, rs_nil hi7, inside_nil hi hi7, fun h => absurd rfl h, by simp⟩
+  | cons e L ih =>
+    intro hL
+    obtain ⟨W0, hd0, hc0, hin0, _, hm0⟩ := ih (fun e' he' => hL e' (by simp [he']))
+    obtain ⟨hs, hd2, ht⟩ := hL e (by simp)
+    have hs7 := h7 _ hs
+    have ht7 := h7 _ ht
+    obtain ⟨d1, hd1, h1⟩ := edge hi7 hs7
+    obtain ⟨d3, hd3, h3⟩ := edge ht7 hi7
+    have h12 : rs i ([d1] ++ [e.2]) = rs e.1 [e.2] := by rw [rs_append, h1]
+    have hpre : rs i ([d1] ++ [e.2] ++ [d3]) = i := by rw [rs_append, h12, h3]
+    refine ⟨[d1] ++ [e.2] ++ [d3] ++ W0, ?_, ?_, ?_, ?_, ?_⟩
+    · intro c hc
+      simp only [List.mem_append, List.mem_singleton] at hc
+      rcases hc with ((rfl | rfl) | rfl) | hc
+      · exact hd1
+      · exact hd2
+      · exact hd3
+      · exact hd0 c hc
+    · rw [rs_append, hpre, hc0]
+    · refine inside_append (inside_append (inside_append
+        (inside_single hi hi7 (by rw [h1]; exact hs)) ?_) ?_) ?_
+      · rw [h1]; exact inside_single hs hs7 ht
+      · rw [h12]; exact inside_single ht ht7 (by rw [h3]; exact hi)
+      · rw [hpre]; exact hin0
+    · intro _; simp
+    · intro e' he'
+      rcases List.mem_cons.mp he' with rfl | he'
+      · exact ⟨[d1], [d3] ++ W0, by simp, h1⟩
+      · obtain ⟨x, y, hW, hx⟩ := hm0 e' he'
+        refine ⟨[d1] ++ [e.2] ++ [d3] ++ x, y, ?_, ?_⟩
+        · rw [hW]; simp
+        · rw [rs_append, hpre, hx]
+
+/-- The walk of the next level: a given walk, preceded by a high power of each `wk l`. -/
+theorem build {C : List Nat} {fv : Nat → Nat} {i : Nat} {an : Nat → Nat} {wk : Nat → List Char}
+    (M : Nat) (hi : i ∈ C) (hi7 : i < 7)
+    (hyp : ∀ l ∈ C, GoodC C (fv l) l (an l) (wk l)) (hdig : ∀ l ∈ C, ∀ c ∈ wk l, c ∈ digits)
+    {Wb : List Char} (hbd : ∀ c ∈ Wb, c ∈ digits) (hbc : rs i Wb = i) (hbi : Inside C i Wb) :
+    ∀ L : List Nat, (∀ l ∈ L, l ∈ C) →
+      ∃ W : List Char, (∀ c ∈ W, c ∈ digits) ∧ rs i W = i ∧ Inside C i W ∧ (L ≠ [] → W ≠ []) ∧
+        (∃ pre, W = pre ++ Wb ∧ rs i pre = i) ∧
+        ∀ l ∈ L, ∃ p q, W = p ++ pw (wk l) M ++ q ∧ rs i p = an l := by
+  intro L
+  induction L with
+  | nil =>
+    intro _
+    exact ⟨Wb, hbd, hbc, hbi, fun h => absurd rfl h, ⟨[], by simp, rs_nil hi7⟩, by simp⟩
   | cons l L ih =>
     intro hL
-    obtain ⟨W0, hd0, hc0, hin0, _, hm0⟩ := ih (fun l' hl' => hL l' (by simp [hl']))
+    obtain ⟨W0, hd0, hc0, hin0, _, ⟨pre0, hpre0, hpre0s⟩, hm0⟩ :=
+      ih (fun l' hl' => hL l' (by simp [hl']))
     have hl : l ∈ C := hL l (by simp)
     have g := hyp l hl
     obtain ⟨d1, hd1, h1⟩ := edge hi7 g.lt
@@ -110,7 +155,7 @@ theorem build {C : List Nat} {f i : Nat} {an : Nat → Nat} {wk : Nat → List C
       rwa [rs_nil g.lt] at this
     have hpre : rs i ([d1] ++ (pw (wk l) M ++ [d2])) = i := by
       rw [rs_append, h1, rs_append, rs_pw g.lt g.closed, h2]
-    refine ⟨[d1] ++ (pw (wk l) M ++ [d2]) ++ W0, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨[d1] ++ (pw (wk l) M ++ [d2]) ++ W0, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro c hc
       simp only [List.mem_append, List.mem_singleton] at hc
       rcases hc with (rfl | hc | rfl) | hc
@@ -126,6 +171,9 @@ theorem build {C : List Nat} {f i : Nat} {an : Nat → Nat} {wk : Nat → List C
         exact inside_single hanC g.lt (by rw [h2]; exact hi)
       · rw [hpre]; exact hin0
     · intro _; simp
+    · refine ⟨[d1] ++ (pw (wk l) M ++ [d2]) ++ pre0, ?_, ?_⟩
+      · rw [hpre0]; simp [List.append_assoc]
+      · rw [rs_append, hpre, hpre0s]
     · intro l' hl'
       rcases List.mem_cons.mp hl' with rfl | hl'
       · exact ⟨[d1], [d2] ++ W0, by simp [List.append_assoc], h1⟩
@@ -134,21 +182,27 @@ theorem build {C : List Nat} {f i : Nat} {an : Nat → Nat} {wk : Nat → List C
         · rw [hW]; simp [List.append_assoc]
         · rw [rs_append, hpre, hp]
 
-theorem hyp_step {n f : Nat} (hn : 1 ≤ n) (h : Hyp n f) : Hyp (n + 1) (2 * f) := by
-  intro C hnd hlen h7 i hi
+/-! ## Levels -/
+
+def HypC (C : List Nat) (f : Nat) : Prop := ∀ i ∈ C, ∃ w, Walk C i w ∧ HardC C f i w
+
+theorem hypC_step {C : List Nat} (hnd : C.Nodup) (h7 : ∀ c ∈ C, c < 7) (hlen : 2 ≤ C.length)
+    (fv : Nat → Nat) (hrec : ∀ l ∈ C, HypC (C.erase l) (fv l)) {Fb : Nat}
+    (hFb : ∀ l0 ∈ C, ∀ j ∈ C, l0 ≠ j → Fb ≤ fv l0 + fv j + (rpairs l0 j).length) :
+    HypC C Fb := by
+  intro i hi
   have ex : ∀ l, ∃ x : Nat × List Char,
-      l ∈ C → Good1 C f l x.1 x.2 ∧ ∀ c ∈ x.2, c ∈ digits := by
+      l ∈ C → GoodC C (fv l) l x.1 x.2 ∧ ∀ c ∈ x.2, c ∈ digits := by
     intro l
     by_cases hl : l ∈ C
-    · have hlen' : (C.erase l).length = n := by
+    · have hlen' : 1 ≤ (C.erase l).length := by
         rw [List.length_erase_of_mem hl]; omega
       cases hC' : C.erase l with
-      | nil => rw [hC'] at hlen'; simp at hlen'; omega
+      | nil => rw [hC'] at hlen'; simp at hlen'
       | cons i0 rest =>
         have hi0 : i0 ∈ C.erase l := by rw [hC']; simp
         have hi0C : i0 ∈ C := List.mem_of_mem_erase hi0
-        obtain ⟨w, hw, hh⟩ := h (C.erase l) (hnd.erase l) hlen'
-          (fun c hc => h7 c (List.mem_of_mem_erase hc)) i0 hi0
+        obtain ⟨w, hw, hh⟩ := hrec l hl i0 hi0
         refine ⟨(i0, w), fun _ => ⟨⟨h7 i0 hi0C, hw.ne, hw.closed, ?_, hh⟩, hw.dig⟩⟩
         intro u v e
         have := hnd.mem_erase_iff.mp (hw.inside u v e)
@@ -156,244 +210,141 @@ theorem hyp_step {n f : Nat} (hn : 1 ≤ n) (h : Hyp n f) : Hyp (n + 1) (2 * f) 
     · exact ⟨(0, []), fun hl' => absurd hl' hl⟩
   let an : Nat → Nat := fun l => (Classical.choose (ex l)).1
   let wk : Nat → List Char := fun l => (Classical.choose (ex l)).2
-  have hyp : ∀ l ∈ C, Good1 C f l (an l) (wk l) := fun l hl => (Classical.choose_spec (ex l) hl).1
+  have hyp : ∀ l ∈ C, GoodC C (fv l) l (an l) (wk l) :=
+    fun l hl => (Classical.choose_spec (ex l) hl).1
   have hdig : ∀ l ∈ C, ∀ c ∈ wk l, c ∈ digits := fun l hl => (Classical.choose_spec (ex l) hl).2
   have hCne : C ≠ [] := by
     intro hC; rw [hC] at hi; simp at hi
-  obtain ⟨W, hd, hc, hin, hne, hm⟩ :=
-    build (thr (2 * f)) hi (h7 i hi) hyp hdig C (fun _ hl => hl)
+  -- a walk through all pairs on edges between two residues of `C`
+  let allp : List (Nat × Char) := C.flatMap (fun l0 => C.flatMap (fun j => rpairs l0 j))
+  have hallp : ∀ p ∈ allp, p.1 ∈ C ∧ p.2 ∈ digits ∧ rs p.1 [p.2] ∈ C := by
+    intro p hp
+    obtain ⟨l0, hl0, hp⟩ := List.mem_flatMap.mp hp
+    obtain ⟨j, hj, hp⟩ := List.mem_flatMap.mp hp
+    rcases rpairs_mem hp with ⟨h1, h2, h3⟩ | ⟨h1, h2, h3⟩
+    · exact ⟨by rw [h1]; exact hl0, h2, by rw [h1, h3]; exact hj⟩
+    · exact ⟨by rw [h1]; exact hj, h2, by rw [h1, h3]; exact hl0⟩
+  obtain ⟨Wb, hbd, hbc, hbi, _, hbm⟩ := tour hi h7 allp hallp
+  obtain ⟨W, hd, hc, hin, hne, ⟨pre, hpre, hpres⟩, hm⟩ :=
+    build (thr Fb) hi (h7 i hi) hyp hdig hbd hbc hbi C (fun _ hl => hl)
   refine ⟨W, ⟨hne hCne, hd, hc, hin⟩, ?_⟩
   intro E k a b hs ha ht hcov
-  by_cases hk : 2 * f ≤ k
+  by_cases hk : Fb ≤ k
   · exact hk
-  · refine main_step hyp hCne hs ha ht (fun l hl => ?_)
-    obtain ⟨p0, q0, hmt, hp0⟩ := hcov
-    obtain ⟨p, q, hW, hp⟩ := hm l hl
-    have hc2 : Cov E a (an l) (pw (wk l) (thr (2 * f))) := by
-      refine ⟨p0 ++ p, q ++ q0, ?_, by rw [rs_append, hp0, hp]⟩
-      rw [hW] at hmt
-      simpa [List.append_assoc] using hmt
-    exact cov_pw_le hc2 (thr_mono (by omega))
+  · obtain ⟨p0, q0, hmt, hp0⟩ := hcov
+    refine main_step hnd h7 hyp hCne hFb hs ha ht (fun l hl => ?_) (fun l0 hl0 j hj p hp => ?_)
+    · obtain ⟨p, q, hW, hp⟩ := hm l hl
+      have hc2 : Cov E a (an l) (pw (wk l) (thr Fb)) := by
+        refine ⟨p0 ++ p, q ++ q0, ?_, by rw [rs_append, hp0, hp]⟩
+        rw [hW] at hmt
+        simpa [List.append_assoc] using hmt
+      exact cov_pw_le hc2 (thr_mono (by omega))
+    · have hpa : p ∈ allp :=
+        List.mem_flatMap.mpr ⟨l0, hl0, List.mem_flatMap.mpr ⟨j, hj, hp⟩⟩
+      obtain ⟨x, y, hWb, hx⟩ := hbm p hpa
+      refine ⟨p0 ++ pre ++ x, y ++ q0, ?_, ?_⟩
+      · rw [hpre, hWb] at hmt
+        simpa [List.append_assoc] using hmt
+      · rw [List.append_assoc, rs_append, hp0, rs_append, hpres, hx]
 
-/-! ## Base cases -/
+/-- The loops at `c`, as (state, digit) pairs. -/
+def loops (c : Nat) : List (Nat × Char) :=
+  (digits.filter (fun d => rs c [d] = c)).map (fun d => (c, d))
 
-theorem hyp_one : Hyp 1 1 := by
-  intro C _ hlen h7 i hi
-  have hi7 := h7 i hi
-  obtain ⟨d, hd, h1⟩ := edge hi7 hi7
-  refine ⟨[d], ⟨by simp, by simpa using hd, h1, inside_single hi hi7 (by rw [h1]; exact hi)⟩, ?_⟩
-  intro E k a b hs _ _ hcov
-  obtain ⟨p, q, hm, _⟩ := hcov
-  by_cases hk : k = 0
-  · have := sz_zero hs hk _ hm
-    simp at this
-  · omega
+theorem loops_fin : ∀ c ∈ List.range 7, (loops c).Nodup ∧ loops c ≠ [] := by decide
 
-/-- The edge `(s, t)` is used by a word of `E` started in `a`. -/
-def Edge (E : Re) (a : Nat) (e : Nat × Nat) : Prop :=
-  ∃ x c y, Matches E (x ++ c :: y) ∧ rs a x = e.1 ∧ rs a (x ++ [c]) = e.2
+theorem hypC_single {c : Nat} (hc : c < 7) : HypC [c] (loops c).length := by
+  intro i hi
+  have hic : i = c := by simpa using hi
+  subst hic
+  have hfin := loops_fin i (List.mem_range.mpr hc)
+  have hmem : ∀ p ∈ loops i, p.1 = i ∧ p.2 ∈ digits ∧ rs i [p.2] = i := by
+    intro p hp
+    obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hp
+    have := List.mem_filter.mp hd
+    exact ⟨rfl, this.1, by simpa using this.2⟩
+  obtain ⟨W, hd, hcl, hin, hne, hm⟩ := tour hi (fun c hc' => by
+    have : c = i := by simpa using hc'
+    rw [this]; exact hc) (loops i) (fun p hp => by
+      obtain ⟨h1, h2, h3⟩ := hmem p hp
+      exact ⟨by rw [h1]; simp, h2, by rw [h1, h3]; simp⟩)
+  refine ⟨W, ⟨hne hfin.2, hd, hcl, hin⟩, ?_⟩
+  intro E k a b hs ha ht hcov
+  obtain ⟨p0, q0, hmt, hp0⟩ := hcov
+  refine szp_pairs hs b ha ht (loops i) hfin.1 (fun p hp => ?_)
+  obtain ⟨h1, _, h3⟩ := hmem p hp
+  obtain ⟨x, y, hW, hx⟩ := hm p hp
+  refine ⟨⟨p0 ++ x, y ++ q0, ?_, by rw [rs_append, hp0, hx]⟩, ?_⟩
+  · rw [hW] at hmt
+    simpa [List.append_assoc] using hmt
+  · rw [h1, h3]; exact ⟨by simp, by simp⟩
 
-theorem edges_le : ∀ {E : Re} {k : Nat}, Sz E k → ∀ a b, a < 7 → Typed E a b →
-    ∀ L : List (Nat × Nat), L.Nodup → (∀ e ∈ L, Edge E a e) → L.length ≤ k := by
-  intro E k h
-  induction h with
-  | eps =>
-    intro a b _ _ L _ hL
-    cases L with
-    | nil => simp
-    | cons e _ =>
-      obtain ⟨x, c, y, hm, _⟩ := hL e (by simp)
-      have := matches_eps_iff.mp hm
-      simp at this
-  | set S =>
-    intro a b ha ht L hnd hL
-    have hall : ∀ e ∈ L, e = (a, b) := by
-      intro e he
-      obtain ⟨x, c, y, hm, h1, h2⟩ := hL e he
-      obtain ⟨c', hw, hc'⟩ := matches_set_iff.mp hm
-      have hx : x = [] := by
-        cases x with
-        | nil => rfl
-        | cons _ _ => simp at hw
-      subst hx
-      simp only [List.nil_append, List.cons.injEq] at hw
-      obtain ⟨rfl, rfl⟩ := hw
-      rw [rs_nil ha] at h1
-      have := ht _ hm
-      simp only [List.nil_append] at h2 this
-      rw [this] at h2
-      exact Prod.ext h1.symm h2.symm
-    cases L with
-    | nil => simp
-    | cons e1 L1 =>
-      cases L1 with
-      | nil => simp
-      | cons e2 _ =>
-        have h1 := hall e1 (by simp)
-        have h2 := hall e2 (by simp)
-        rw [h1, h2] at hnd
-        simp at hnd
-  | @cat F G ka kb _ _ ihF ihG =>
-    intro a b ha ht L hnd hL
-    by_cases hFn : ∃ x, Matches F x
-    · by_cases hGn : ∃ y, Matches G y
-      · obtain ⟨k, hk7, hF, hG⟩ := typed_cat_split ht hFn hGn
-        refine split_count (Edge F a) (Edge G k) ka kb
-          (fun G' hG' hA => ihF a k ha hF G' hG' hA)
-          (fun G' hG' hB => ihG k b hk7 hG G' hG' hB) L hnd (fun e he => ?_)
-        obtain ⟨x, c, y, hm, h1, h2⟩ := hL e he
-        obtain ⟨u, v, huv, hu, hv⟩ := matches_cat_iff.mp hm
-        have hk : rs a u = k := hF u hu
-        rcases List.append_eq_append_iff.mp huv with ⟨a', e1, e2⟩ | ⟨c', e1, e2⟩
-        · -- u = x ++ a', c :: y = a' ++ v
-          cases a' with
-          | nil =>
-            simp only [List.append_nil, List.nil_append] at e1 e2
-            right
-            refine ⟨[], c, y, by rw [List.nil_append, e2]; exact hv, ?_, ?_⟩
-            · rw [rs_nil hk7, ← hk, e1]; exact h1
-            · rw [rs_append] at h2
-              rw [List.nil_append, ← hk, e1]; exact h2
-          | cons c2 a'' =>
-            simp only [List.cons_append, List.cons.injEq] at e2
-            obtain ⟨rfl, _⟩ := e2
-            left
-            exact ⟨x, c, a'', by rw [← e1]; exact hu, h1, h2⟩
-        · -- x = u ++ c', v = c' ++ c :: y
-          right
-          refine ⟨c', c, y, by rw [← e2]; exact hv, ?_, ?_⟩
-          · rw [← hk, ← rs_append, ← e1]; exact h1
-          · rw [← hk, ← rs_append, ← List.append_assoc, ← e1]; exact h2
-      · cases L with
-        | nil => simp
-        | cons e _ =>
-          obtain ⟨x, c, y, hm, _⟩ := hL e (by simp)
-          obtain ⟨u, v, _, _, hv⟩ := matches_cat_iff.mp hm
-          exact absurd ⟨v, hv⟩ hGn
-    · cases L with
-      | nil => simp
-      | cons e _ =>
-        obtain ⟨x, c, y, hm, _⟩ := hL e (by simp)
-        obtain ⟨u, v, _, hu, _⟩ := matches_cat_iff.mp hm
-        exact absurd ⟨u, hu⟩ hFn
-  | @alt F G ka kb _ _ ihF ihG =>
-    intro a b ha ht L hnd hL
-    refine split_count (Edge F a) (Edge G a) ka kb
-      (fun G' hG' hA => ihF a b ha (fun w hw => ht w (.altL hw)) G' hG' hA)
-      (fun G' hG' hB => ihG a b ha (fun w hw => ht w (.altR hw)) G' hG' hB) L hnd (fun e he => ?_)
-    obtain ⟨x, c, y, hm, h1, h2⟩ := hL e he
-    rcases matches_alt_iff.mp hm with hm | hm
-    · exact .inl ⟨x, c, y, hm, h1, h2⟩
-    · exact .inr ⟨x, c, y, hm, h1, h2⟩
-  | @star F k _ ihF =>
-    intro a b ha ht L hnd hL
-    obtain ⟨rfl, hF⟩ := typed_star ha ht
-    refine ihF b b ha hF L hnd (fun e he => ?_)
-    obtain ⟨x, c, y, hm, h1, h2⟩ := hL e he
-    obtain ⟨u, a', b', v, hu, hab, _, e1, _⟩ := star_dec x c y hm
-    have hu' : rs b u = b := ht u hu
-    refine ⟨a', c, b', hab, ?_, ?_⟩
-    · rw [← h1, e1, rs_append, hu']
-    · rw [← h2, e1, List.append_assoc, rs_append b u, hu']
-  | @plus F k _ ihF =>
-    intro a b ha ht L hnd hL
-    cases L with
-    | nil => simp
-    | cons e0 L0 =>
-      have hFn : ∃ x, Matches F x := by
-        obtain ⟨x, c, y, hm, _⟩ := hL e0 (by simp)
-        obtain ⟨u, v, _, hu, _⟩ := matches_cat_iff.mp hm
-        exact ⟨u, hu⟩
-      obtain ⟨rfl, hF⟩ := typed_plus ha ht hFn
-      refine ihF b b ha hF _ hnd (fun e he => ?_)
-      obtain ⟨x, c, y, hm, h1, h2⟩ := hL e he
-      obtain ⟨u, a', b', v, hu, hab, _, e1, _⟩ := plus_dec x c y hm
-      have hu' : rs b u = b := typed_star_mk ha hF u hu
-      refine ⟨a', c, b', hab, ?_, ?_⟩
-      · rw [← h1, e1, rs_append, hu']
-      · rw [← h2, e1, List.append_assoc, rs_append b u, hu']
-  | @mono E k k' _ hle ih =>
-    intro a b ha ht L hnd hL
-    exact Nat.le_trans (ih a b ha ht L hnd hL) hle
+/-! ## The bound as a function of the set of residues -/
 
-/-- A closed walk through a given list of edges. -/
-theorem tour {C : List Nat} {i : Nat} (hi : i ∈ C) (h7 : ∀ c ∈ C, c < 7) :
-    ∀ L : List (Nat × Nat), (∀ e ∈ L, e.1 ∈ C ∧ e.2 ∈ C) →
-      ∃ W : List Char, (∀ c ∈ W, c ∈ digits) ∧ rs i W = i ∧ Inside C i W ∧ (L ≠ [] → W ≠ []) ∧
-        ∀ e ∈ L, ∃ x c y, W = x ++ c :: y ∧ rs i x = e.1 ∧ rs i (x ++ [c]) = e.2 := by
-  have hi7 := h7 i hi
+def lmin : List Nat → Nat
+  | [] => 0
+  | [x] => x
+  | x :: y :: xs => min x (lmin (y :: xs))
+
+theorem lmin_le : ∀ (L : List Nat) (x : Nat), x ∈ L → lmin L ≤ x := by
   intro L
   induction L with
-  | nil =>
-    intro _
-    exact ⟨[], by simp, rs_nil hi7, inside_nil hi hi7, fun h => absurd rfl h, by simp⟩
-  | cons e L ih =>
-    intro hL
-    obtain ⟨W0, hd0, hc0, hin0, _, hm0⟩ := ih (fun e' he' => hL e' (by simp [he']))
-    obtain ⟨hs, ht⟩ := hL e (by simp)
-    have hs7 := h7 _ hs
-    have ht7 := h7 _ ht
-    obtain ⟨d1, hd1, h1⟩ := edge hi7 hs7
-    obtain ⟨d2, hd2, h2⟩ := edge hs7 ht7
-    obtain ⟨d3, hd3, h3⟩ := edge ht7 hi7
-    have h12 : rs i ([d1] ++ [d2]) = e.2 := by rw [rs_append, h1, h2]
-    have hpre : rs i ([d1] ++ [d2] ++ [d3]) = i := by rw [rs_append, h12, h3]
-    refine ⟨[d1] ++ [d2] ++ [d3] ++ W0, ?_, ?_, ?_, ?_, ?_⟩
-    · intro c hc
-      simp only [List.mem_append, List.mem_singleton] at hc
-      rcases hc with ((rfl | rfl) | rfl) | hc
-      · exact hd1
-      · exact hd2
-      · exact hd3
-      · exact hd0 c hc
-    · rw [rs_append, hpre, hc0]
-    · refine inside_append (inside_append (inside_append
-        (inside_single hi hi7 (by rw [h1]; exact hs)) ?_) ?_) ?_
-      · rw [h1]; exact inside_single hs hs7 (by rw [h2]; exact ht)
-      · rw [h12]; exact inside_single ht ht7 (by rw [h3]; exact hi)
-      · rw [hpre]; exact hin0
-    · intro _; simp
-    · intro e' he'
-      rcases List.mem_cons.mp he' with rfl | he'
-      · exact ⟨[d1], d2, [d3] ++ W0, by simp, h1, h12⟩
-      · obtain ⟨x, c, y, hW, hx, hxc⟩ := hm0 e' he'
-        refine ⟨[d1] ++ [d2] ++ [d3] ++ x, c, y, ?_, ?_, ?_⟩
-        · rw [hW]; simp
-        · rw [rs_append, hpre, hx]
-        · rw [List.append_assoc, rs_append, hpre, hxc]
+  | nil => intro x hx; simp at hx
+  | cons a t ih =>
+    intro x hx
+    cases t with
+    | nil =>
+      have : x = a := by simpa using hx
+      rw [this]; simp [lmin]
+    | cons b t' =>
+      simp only [lmin]
+      rcases List.mem_cons.mp hx with rfl | hx
+      · exact Nat.min_le_left _ _
+      · exact Nat.le_trans (Nat.min_le_right _ _) (ih x hx)
 
-theorem hyp_three : Hyp 3 9 := by
-  intro C hnd hlen h7 i hi
-  match C, hnd, hlen, h7, hi with
-  | [c1, c2, c3], hnd, _, h7, hi =>
-    have hne : c1 ≠ c2 ∧ c1 ≠ c3 ∧ c2 ≠ c3 := by
-      simp at hnd
-      omega
-    let L : List (Nat × Nat) :=
-      [(c1, c1), (c1, c2), (c1, c3), (c2, c1), (c2, c2), (c2, c3), (c3, c1), (c3, c2), (c3, c3)]
-    have hLnd : L.Nodup := by
-      simp [L]
-      omega
-    have hLC : ∀ e ∈ L, e.1 ∈ [c1, c2, c3] ∧ e.2 ∈ [c1, c2, c3] := by
-      intro e he
-      simp [L] at he
-      rcases he with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp
-    obtain ⟨W, hd, hc, hin, hne', hm⟩ := tour hi h7 L hLC
-    refine ⟨W, ⟨hne' (by simp [L]), hd, hc, hin⟩, ?_⟩
-    intro E k a b hs ha ht hcov
-    obtain ⟨p0, q0, hmt, hp0⟩ := hcov
-    have := edges_le hs a b ha ht L hLnd (fun e he => by
-      obtain ⟨x, c, y, hW, hx, hxc⟩ := hm e he
-      refine ⟨p0 ++ x, c, y ++ q0, ?_, by rw [rs_append, hp0, hx], ?_⟩
-      · rw [hW] at hmt
-        simpa [List.append_assoc] using hmt
-      · rw [List.append_assoc, rs_append, hp0, hxc])
-    simpa [L] using this
+/-- All sums `f(C - l0) + f(C - j) + (pairs between l0 and j)`. -/
+def terms (gs : List (Nat × Nat)) : List Nat :=
+  gs.flatMap (fun a => (gs.filter (fun b => b.1 != a.1)).map
+    (fun b => a.2 + b.2 + (rpairs a.1 b.1).length))
+
+def hv : Nat → List Nat → Nat
+  | 0, _ => 0
+  | n + 1, C =>
+    if C.length ≤ 1 then (loops (C.headD 0)).length
+    else lmin (terms (C.map (fun l => (l, hv n (C.erase l)))))
+
+theorem hv_hyp : ∀ (n : Nat) (C : List Nat), C.Nodup → (∀ c ∈ C, c < 7) → C.length = n + 1 →
+    HypC C (hv (n + 1) C) := by
+  intro n
+  induction n with
+  | zero =>
+    intro C _ h7 hlen
+    match C, hlen, h7 with
+    | [c], _, h7 =>
+      have : hv 1 [c] = (loops c).length := by simp [hv]
+      rw [this]
+      exact hypC_single (h7 c (by simp))
+  | succ n ih =>
+    intro C hnd h7 hlen
+    refine hypC_step hnd h7 (by omega) (fun l => hv (n + 1) (C.erase l)) (fun l hl => ?_) ?_
+    · exact ih (C.erase l) (hnd.erase l) (fun c hc => h7 c (List.mem_of_mem_erase hc))
+        (by rw [List.length_erase_of_mem hl]; omega)
+    · intro l0 hl0 j hj hne
+      have hlen2 : ¬ C.length ≤ 1 := by omega
+      have : hv (n + 1 + 1) C =
+          lmin (terms (C.map (fun l => (l, hv (n + 1) (C.erase l))))) := by
+        simp [hv, hlen2]
+      rw [this]
+      refine lmin_le _ _ ?_
+      refine List.mem_flatMap.mpr ⟨(l0, hv (n + 1) (C.erase l0)),
+        List.mem_map.mpr ⟨l0, hl0, rfl⟩, ?_⟩
+      refine List.mem_map.mpr ⟨(j, hv (n + 1) (C.erase j)), List.mem_filter.mpr
+        ⟨List.mem_map.mpr ⟨j, hj, rfl⟩, by simpa using fun h => hne h.symm⟩, rfl⟩
 
 /-! ## The whole pattern -/
 
-theorem lower_of_hyp {f : Nat} (hyp : Hyp 7 f) (s : String) (h : ∀ w, GrepX s w ↔ IsDiv7 w) :
-    f ≤ s.length := by
+theorem lower_of_hyp {f : Nat} (hyp : HypC (List.range 7) f) (s : String)
+    (h : ∀ w, GrepX s w ↔ IsDiv7 w) : f ≤ s.length := by
   have h0 : IsDiv7 ['0'] := by decide
   obtain ⟨r, hp, _⟩ := (h _).mpr h0
   have hr : ∀ w, Matches r w ↔ IsDiv7 w := by
@@ -406,23 +357,20 @@ theorem lower_of_hyp {f : Nat} (hyp : Hyp 7 f) (s : String) (h : ∀ w, GrepX s 
       cases hp'
       exact hm
   obtain ⟨k, hs, hk⟩ := parse_sz hp
-  obtain ⟨W, hW, hard⟩ := hyp (List.range 7) (by decide) (by decide)
-    (fun c hc => List.mem_range.mp hc) 0 (by decide)
+  obtain ⟨W, hW, hard⟩ := hyp 0 (by decide)
   have hdiv : IsDiv7 W := ⟨hW.ne, hW.dig, hW.closed⟩
   have ht : Typed r 0 0 := fun w hw => isDiv7_rs ((hr w).mp hw)
-  have := hard r k 0 0 hs (by decide) ht ⟨[], [], by simpa using (hr W).mpr hdiv, rs_nil (by decide)⟩
+  have := hard r k 0 0 (szp_of_sz hs 0 0 (by decide) ht) (by decide) ht
+    ⟨[], [], by simpa using (hr W).mpr hdiv, rs_nil (by decide)⟩
   omega
 
-theorem hyp_seven_64 : Hyp 7 64 :=
-  hyp_step (by decide) (hyp_step (by decide) (hyp_step (by decide) (hyp_step (by decide)
-    (hyp_step (by decide) (hyp_step (by decide) hyp_one)))))
-
-theorem hyp_seven_144 : Hyp 7 144 :=
-  hyp_step (by decide) (hyp_step (by decide) (hyp_step (by decide) (hyp_step (by decide) hyp_three)))
+theorem hv_seven : hv 7 (List.range 7) = 241 := by native_decide
 
 /-- Every pattern that `grep -x -E` matches exactly against the multiples of 7
-has at least 144 atoms, hence at least 144 characters. -/
-theorem div7_lower_144 (s : String) (h : ∀ w, GrepX s w ↔ IsDiv7 w) : 144 ≤ s.length :=
-  lower_of_hyp hyp_seven_144 s h
+has at least 241 characters. -/
+theorem div7_lower_241 (s : String) (h : ∀ w, GrepX s w ↔ IsDiv7 w) : 241 ≤ s.length := by
+  have := hv_hyp 6 (List.range 7) (by decide) (fun c hc => List.mem_range.mp hc) (by decide)
+  rw [hv_seven] at this
+  exact lower_of_hyp this s h
 
 end Div7
