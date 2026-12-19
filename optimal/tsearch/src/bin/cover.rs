@@ -15,7 +15,7 @@
 //
 // usage: cover k maxcost walk      (walk as digits, e.g. 0120)
 
-type Row = u64;
+type Row = u128;
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct Val {
@@ -93,7 +93,7 @@ fn main() {
     let maxcost: usize = args[2].parse().unwrap();
     let w: Vec<usize> = args[3].bytes().map(|c| (c - b'0') as usize).collect();
     let n = w.len(); // positions 0..n-1 of the vertex sequence
-    assert!(n <= 64);
+    assert!(n <= 128);
     let full: Row = 1 << (n - 1);
     // empty intervals at a vertex
     let eps: Vec<Vec<Row>> = (0..k).map(|v| (0..n).map(|a| if w[a] == v { 1 << a } else { 0 }).collect()).collect();

@@ -11,3 +11,6 @@ import Div7.BinCheck
 import Div7.BinCorrect
 import Div7.Bin5
 import Div7.Bin7
+import Div7.Size
+import Div7.Double
+import Div7.Levels
