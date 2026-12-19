@@ -515,3 +515,50 @@ eliminating the seven intermediate states gives back the decimal automaton,
 and an expression over the alternating alphabet only translates to digits if
 every subexpression spans whole pairs. So bounds for the binary automaton
 x → 2x + b do not transfer.
+
+## Doubling with a stronger base case: 144 positions (paper argument, not yet in Lean)
+
+An earlier section dismissed the Ehrenfeucht–Zeiger doubling because their
+final number, 2^(n-1) = 64 positions for n = 7, is below the 70 already
+proved. That was too quick: the doubling step is a clean recurrence, and it
+can be started from a better base.
+
+Source for the structure of the proof: Gelade and Neven, "Succinctness of the
+complement and intersection of regular expressions" (LMCS 4(1:4), 2008,
+Section 3), who follow Ehrenfeucht and Zeiger. Adapted to typed expressions
+(every subexpression of a correct pattern is typed, Lemma 3; a typed star
+loops at one residue, which plays the role of their "sidekick"):
+
+* E *covers* a walk w if w is a factor of a word of E. The index of w in E is
+  the largest m such that E covers w^m, if there is one.
+* Lemma (E–Z, cited by Gelade–Neven as Lemma 3.6; not re-proved here): if the
+  index is finite, it is below twice the number of positions of E.
+* Hypothesis H(k, f): for every set C of k residues and every i in C there is
+  a closed walk at i inside C such that every typed expression covering it
+  has at least f positions.
+* Step: H(k-1, f) implies H(k, 2f). The walk is
+  i → j1, w_1^m, j1 → j2, w_2^m, …, jk → i, where w_l is the walk for
+  C minus one vertex, each vertex being left out once, and m ≥ 4f. An
+  expression covering it either has finite index for some w_l (then the lemma
+  gives 2f positions), or contains for each l a minimal starred subexpression
+  of infinite index. Take one, s, that contains none of the others, with base
+  residue j, and the one, s', for the walk that avoids j. They are disjoint,
+  or s lies inside s' and can be cut out of it without harm because every
+  iteration of s visits j. Either way there are two disjoint parts with f
+  positions each.
+* Base: a closed walk that uses all k^2 edges needs k^2 positions, so
+  H(k, k^2) holds trivially.
+
+Starting at k = 3: H(7, 9 · 2^4), that is **at least 144 atoms** in any
+pattern for decimal divisibility by 7, and with the six operator characters
+of the 76 argument at least 150 characters. Confidence: about 80 %; the step
+was reconstructed from the Gelade–Neven text, and the index lemma is taken
+from the literature.
+
+The base is where the real gain is. H(3, f) and H(4, f) are finite search
+problems (least number of positions of a typed expression on 3 or 4 residues
+that covers one chosen walk as a factor; operators are free). If the values
+are what state elimination suggests, about 16 and 64, the bound becomes
+16 · 2^4 = 256 or 64 · 2^3 = 512 atoms. The upper bound for comparison is
+4096 atoms, so the method cannot close the gap, but it can replace 76 by a
+number in the hundreds.
