@@ -240,26 +240,29 @@ def digitOnly (G : Array Node) : Bool :=
     | .set S => S.all (· ∈ digits)
     | _ => true
 
-def stateOk (c : Cert) (i : Nat) : Bool :=
+def stateOkT (ts : Nat → Char → Nat) (c : Cert) (i : Nat) : Bool :=
   match c.states[i]?, c.succ[i]? with
   | some (X, q), some sc =>
-      decide (q < 8) &&
+      decide (q < 9) &&
       X.all (fun st => st.all (· < c.G.size)) &&
       (X.any (fun st => st.all (fun j => c.nul.getD j false)) == (q == 0)) &&
       (List.range 10).all fun d =>
         match sc[d]? with
-        | some j => c.states[j]? == some (stepIdx c.G c.nul (digits.getD d ' ') X, tStep q (digits.getD d ' '))
+        | some j => c.states[j]? == some (stepIdx c.G c.nul (digits.getD d ' ') X, ts q (digits.getD d ' '))
         | none => false
   | _, _ => false
 
-def check (r : Re) (c : Cert) : Bool :=
+def checkT (ts : Nat → Char → Nat) (r : Re) (c : Cert) : Bool :=
   decide (c.root < c.G.size) &&
   (toRe c.G c.root == r) &&
   (c.nul.size == c.G.size) &&
   (List.range c.G.size).all (fun i => c.nul.getD i false == localNul c.G c.nul i) &&
   digitOnly c.G &&
   (c.states[0]? == some ([[c.root]], 7)) &&
-  (List.range c.states.size).all (stateOk c)
+  (List.range c.states.size).all (stateOkT ts c)
+
+/-- The check against the decimal mod-7 automaton. -/
+def check (r : Re) (c : Cert) : Bool := checkT tStep r c
 
 /-! ## Soundness -/
 
@@ -638,21 +641,24 @@ theorem run_spec (w : List Char) : run 7 w = 0 ↔ IsDiv7 w := by
 
 /-! ## Main soundness theorem -/
 
-theorem check_sound (r : Re) (c : Cert) (h : check r c = true) :
-    ∀ w, Matches r w ↔ IsDiv7 w := by
-  simp only [check, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, List.all_eq_true,
+/-- Soundness for any target automaton with start state 7, accepting state 0
+and absorbing state 8 that every non-digit leads to. -/
+theorem checkT_sound (ts : Nat → Char → Nat) (hdead : ∀ w : List Char, w.foldl ts 8 = 8)
+    (hnd : ∀ q a, a ∉ digits → ts q a = 8) (r : Re) (c : Cert) (h : checkT ts r c = true) :
+    ∀ w, Matches r w ↔ w.foldl ts 7 = 0 := by
+  simp only [checkT, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, List.all_eq_true,
     List.mem_range] at h
   obtain ⟨⟨⟨⟨⟨⟨hroot, htoRe⟩, hnsz⟩, hloc⟩, hdig⟩, h0⟩, hst⟩ := h
   have hnul := nul_correct (G := c.G) (nul := c.nul) (fun i hi => by have := hloc i hi; simpa using this)
   -- the invariant, by induction on the word
   have key : ∀ w, ∀ i (hi : i < c.states.size),
-      LangIdx c.G c.states[i].1 w ↔ run c.states[i].2 w = 0 := by
+      LangIdx c.G c.states[i].1 w ↔ w.foldl ts c.states[i].2 = 0 := by
     intro w
     induction w with
     | nil =>
       intro i hi
       have hs := hst i hi
-      unfold stateOk at hs
+      unfold stateOkT at hs
       rw [Array.getElem?_eq_getElem hi] at hs
       split at hs
       · rename_i X q sc hX hsc
@@ -660,7 +666,7 @@ theorem check_sound (r : Re) (c : Cert) (h : check r c = true) :
         simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, beq_iff_eq] at hs
         obtain ⟨⟨⟨hq, hv⟩, hacc⟩, -⟩ := hs
         rw [hX]
-        simp only [LangIdx, run, List.foldl]
+        simp only [LangIdx, List.foldl]
         rw [← beq_iff_eq, ← hacc]
         simp only [List.any_eq_true, List.all_eq_true]
         constructor
@@ -680,7 +686,7 @@ theorem check_sound (r : Re) (c : Cert) (h : check r c = true) :
     | cons a w ih =>
       intro i hi
       have hs := hst i hi
-      unfold stateOk at hs
+      unfold stateOkT at hs
       rw [Array.getElem?_eq_getElem hi] at hs
       split at hs
       · rename_i X q sc hX hsc
@@ -690,7 +696,7 @@ theorem check_sound (r : Re) (c : Cert) (h : check r c = true) :
         obtain ⟨⟨⟨hq, hv⟩, _⟩, hsucc⟩ := hs
         rw [hX]
         simp only
-        rw [run_cons]
+        rw [List.foldl_cons]
         by_cases ha : a ∈ digits
         · obtain ⟨d, hd, hda⟩ := List.mem_iff_getElem.mp ha
           have hd10 : d < 10 := by simpa [digits] using hd
@@ -723,8 +729,8 @@ theorem check_sound (r : Re) (c : Cert) (h : check r c = true) :
                 | cons _ _ ih => simp
               rw [this]; simp [List.mergeSort_nil, dedupSorted]
             simp [LangIdx, hnil]
-          have : tStep q a = 8 := by simp [tStep, ha]
-          rw [this, run_dead]
+          have : ts q a = 8 := hnd q a ha
+          rw [this, hdead]
           simp [hnone]
       · simp at hs
   intro w
@@ -737,6 +743,12 @@ theorem check_sound (r : Re) (c : Cert) (h : check r c = true) :
   rw [h0] at hk
   simp only [LangIdx, List.mem_singleton, exists_eq_left, List.map_cons, List.map_nil,
     seq_single, htoRe] at hk
-  rw [hk, run_spec]
+  exact hk
+
+theorem check_sound (r : Re) (c : Cert) (h : check r c = true) :
+    ∀ w, Matches r w ↔ IsDiv7 w := by
+  intro w
+  rw [checkT_sound tStep run_dead (fun q a ha => by simp [tStep, ha]) r c h w]
+  exact run_spec w
 
 end Div7

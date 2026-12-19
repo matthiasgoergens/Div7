@@ -36,7 +36,7 @@ def compileAux : Re → StateM (Array Node × HashMap Node Nat) Nat
       let x ← compileAux a
       intern (.star x)
 
-def genCert (r : Re) (fuel : Nat := 1000000) : Cert := Id.run do
+def genCertT (ts : Nat → Char → Nat) (r : Re) (fuel : Nat := 1000000) : Cert := Id.run do
   let (root, (G, _)) := (compileAux r).run (#[], {})
   let mut nul : Array Bool := #[]
   for i in [0:G.size] do
@@ -52,7 +52,7 @@ def genCert (r : Re) (fuel : Nat := 1000000) : Cert := Id.run do
       let mut row : Array Nat := #[]
       for d in [0:10] do
         let ch := digits.getD d ' '
-        let s := (stepIdx G nul ch X, tStep q ch)
+        let s := (stepIdx G nul ch X, ts q ch)
         match index[s]? with
         | some j => row := row.push j
         | none =>
@@ -64,6 +64,8 @@ def genCert (r : Re) (fuel : Nat := 1000000) : Cert := Id.run do
     else
       break
   return { G, root, nul, states, succ }
+
+def genCert (r : Re) (fuel : Nat := 1000000) : Cert := genCertT tStep r fuel
 
 /-- Convenience for experiments: parse, generate, check. -/
 def checkString (s : String) : Bool :=

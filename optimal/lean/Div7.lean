@@ -6,3 +6,7 @@ import Div7.Lower
 import Div7.Bin3Model
 import Div7.Bin3Search
 import Div7.Bin3
+import Div7.BinGen
+import Div7.BinCheck
+import Div7.BinCorrect
+import Div7.Bin5
