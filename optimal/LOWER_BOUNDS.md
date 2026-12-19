@@ -321,3 +321,47 @@ is missing for an induction is control over *which* loops a star body spells:
 bodies need not spell all first-return loops at their base (`(11|12 21)*`
 omits `1 2 2 1`), and a star with base `c'` nested inside a star with base `c`
 may run through `c` again.
+
+## A complete optimality proof for the smaller sibling (Lean)
+
+For binary numerals divisible by 3 the whole programme goes through, end to
+end, in `lean/Div7/Bin3Model.lean`, `Bin3Search.lean` and `Bin3.lean`:
+
+    theorem bin3_optimal :
+      (∀ w, GrepX best w ↔ IsDiv3 w) ∧
+      ∀ s : String, (∀ w, GrepX s w ↔ IsDiv3 w) → best.length ≤ s.length
+
+with `best = "(0|1(01*0)*1)+"` (14 characters). The grammar is the same as for
+the decimal model, with the digits `0` and `1`.
+
+The lower bound is a brute-force search with proven shortcuts, as suggested:
+
+* **Abstraction.** A subexpression is replaced by the set of its words of
+  length at most 5, stored as a bit mask. Concatenation, alternation and star
+  are computed on masks (truncated).
+* **Typing.** By the rectangle-of-contexts argument, a subexpression that sits
+  in a correct pattern maps one residue to one residue. So entries are filed
+  under (grammar class, entry residue, exit residue), 27 buckets, and only
+  typed combinations are formed.
+* **Dominance.** An entry is dropped if another entry of the same bucket costs
+  no more and has a superset mask. This is sound because everything is
+  monotone and the top-level question is "does the mask contain all short
+  multiples of 3".
+* **Budget.** The known upper bound 14 means costs above 13 are never needed.
+
+The saturation that builds the table (about 4,400 entries) is untrusted. A
+separate checker `closed` verifies that the table is closed under every
+grammar rule up to cost 13 and that no entry of type (0,0) with cost at most
+13 contains the target; `native_decide` runs it. The proved simulation
+invariant `Sim` says: every subexpression of cost k ≤ 13 that occurs in a sound
+typed rectangle is dominated by a table entry of its class and type. The
+induction runs over the parser's fuel, exactly as for the 76 bound.
+
+Axioms: `propext`, `Classical.choice`, `Quot.sound`, and three `native_decide`
+instances (the table check, and the length and parse of the 14-character
+string, where kernel evaluation runs out of memory).
+
+Why this does not transfer directly to mod 7: the table would need entries up
+to cost about 10,790, and dominance classes over words of bounded length
+explode long before that. The sibling shows that the proof architecture is
+right; the mod-7 case needs a far stronger shortcut than dominance.
