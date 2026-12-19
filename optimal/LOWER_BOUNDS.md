@@ -219,3 +219,47 @@ Consequence: an optimality proof for the golf needs a new lower-bound
 argument that gets the full factor 4 (at least for `n = 7`), plus exact
 accounting of operators, parentheses and the two-digit classes. The exact
 small cases above (4 and 16) are consistent with `4^|T|` being the truth.
+
+## Capacities: splitting the factor 4 into 1 + 3
+
+Setting: complete graph with loops, one letter per edge, target `W(i,T,j)` =
+all walks `i -> j` with intermediates in `T` (`i, j` outside `T`), atoms
+restricted to edges with source in `T+{i}` and destination in `T+{j}`.  Give
+each vertex of `T` a *capacity*: `inf` (any number of visits) or `1` (at most
+one visit).  `G(caps)` is the least number of positions of a well-typed
+expression covering every walk that respects the capacities.
+
+**Lemma (outside the stars; proved).**  Let `E` be well-typed and `c` in `T`.
+A walk that visits `c` at most once never uses a position lying inside a star
+whose base point is `c`: a non-empty iteration of such a star is a closed walk
+at `c`, so it is at `c` at two different times.  Hence the positions of `E`
+outside all base-`c` stars already cover every walk visiting `c` at most once:
+
+    #positions outside base-c stars  >=  G(caps with c := 1).
+
+**Conjectural star step.**  For some `c` (chosen depending on `E`, as in
+Ehrenfeucht-Zeiger's minimal star) the positions inside base-`c` stars number
+at least `G(caps with c removed)`.  With it,
+
+    G(inf^a, 1^b) >= G(inf^(a-1), 1^b) + G(inf^(a-1), 1^(b+1)),
+
+so everything reduces to the star-free numbers `G(1^b)`: the least size of a
+well-typed star-free expression covering all *simple* paths through `b`
+vertices.  If `G(1^b) = 3^b` the recurrence gives `(1+3)^t = 4^t`.
+
+**Warning: `G(1^b) = 3^b` is false for large `b`.**  A well-typed cover of all
+simple paths is a monotone formula for s-t connectivity, and splitting paths at
+their midpoint gives quasi-polynomial size `b^O(log b)`.  With `c(s,L)` = cover
+number for paths of at most `L` edges through `s` vertices, elimination gives
+`c(s,L) <= c(s-1,L) + 2 c(s-1,L-1)` and the midpoint split gives
+`c(s,L) <= 1 + s (c(s-1,ceil(L/2)) + c(s-1,floor(L/2)))`.  The midpoint split
+already wins for length-limited problems (`c(4,4) <= 57 < 65`), but for the
+full problems up to `b = 6` elimination stays ahead in this family
+(`729` against `853`).  So a proof of optimality at 7 states cannot be a
+general induction; the base cases `G(1^b)`, `b <= 6`, are finite problems that
+have to be settled individually.
+
+Exact values found by `word_cover.py` (multi-walk mode): `G(1,1) = 9`,
+`G(inf,1) = 12` (several structurally different optima, e.g.
+`03 | 02 23 | (01|02 21)(11|12 21)*(13|12 23)`), consistent with the product
+formula `prod(4 or 3)`.
