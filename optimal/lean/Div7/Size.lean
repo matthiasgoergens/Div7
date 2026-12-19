@@ -4,9 +4,9 @@ import Div7.Lower
 # Size of a pattern: the number of its atoms
 
 `Sz r k`: the atoms of `r` (literal digits and bracket expressions of digits)
-have total weight at most `k`, where a bracket with two or more digits weighs
-2 and `x+` counts the atoms of `x` once even though the parser expands it to
-`x x*`.  `parse_sz`: a pattern has at least as many characters as that weight.
+and its `*` and `+` have total weight at most `k`, where a bracket with two or
+more digits weighs 2 and `x+` counts the atoms of `x` once even though the
+parser expands it to `x x*`.  `parse_sz`: a pattern has at least as many characters as that weight.
 -/
 
 namespace Div7
@@ -16,8 +16,8 @@ inductive Sz : Re → Nat → Prop
   | set (S : List Char) : (∀ c ∈ S, c ∈ digits) → Sz (.set S) (wt S)
   | cat {r s : Re} {a b : Nat} : Sz r a → Sz s b → Sz (.cat r s) (a + b)
   | alt {r s : Re} {a b : Nat} : Sz r a → Sz s b → Sz (.alt r s) (a + b)
-  | star {r : Re} {a : Nat} : Sz r a → Sz (.star r) a
-  | plus {r : Re} {a : Nat} : Sz r a → Sz (.cat r (.star r)) a
+  | star {r : Re} {a : Nat} : Sz r a → Sz (.star r) (a + 1)
+  | plus {r : Re} {a : Nat} : Sz r a → Sz (.cat r (.star r)) (a + 1)
   | mono {r : Re} {a b : Nat} : Sz r a → a ≤ b → Sz r b
 
 theorem star_nil_of {r : Re} (h : ∀ w, Matches r w → w = []) :
@@ -52,12 +52,8 @@ theorem sz_zero : ∀ {r : Re} {k : Nat}, Sz r k → k = 0 → ∀ w, Matches r 
     rcases matches_alt_iff.mp hw with hw | hw
     · exact ih1 (by omega) w hw
     · exact ih2 (by omega) w hw
-  | star _ ih => intro hk w hw; exact star_nil_of (ih hk) hw rfl
-  | plus _ ih =>
-    intro hk w hw
-    obtain ⟨u, v, rfl, hu, hv⟩ := matches_cat_iff.mp hw
-    rw [ih hk u hu, star_nil_of (ih hk) hv rfl]
-    rfl
+  | star _ _ => intro hk; omega
+  | plus _ _ => intro hk; omega
   | mono _ hle ih => intro hk; exact ih (by omega)
 
 /-! ## The parser consumes at least one character per atom -/
@@ -219,13 +215,13 @@ theorem invS : ∀ n, InvS n := by
         · subst h1
           simp only [pPost] at h
           obtain ⟨k, g, l⟩ := iPost _ (ka + 1) _ r rest
-            (Sz.mono (Sz.star ha) (by omega)) h
+            (Sz.star ha) h
           exact ⟨k, g, by simp only [List.length_cons]; omega⟩
         · by_cases h2 : c = '+'
           · subst h2
             simp only [pPost] at h
             obtain ⟨k, g, l⟩ := iPost _ (ka + 1) _ r rest
-              (Sz.mono (Sz.plus ha) (by omega)) h
+              (Sz.plus ha) h
             exact ⟨k, g, by simp only [List.length_cons]; omega⟩
           · by_cases h3 : c = '?'
             · subst h3
