@@ -50,6 +50,7 @@ struct P {
     xonly: Vec<Vec<Vec<M>>>,        // [ty][k][g]: factors got from g alone
     yonly: Vec<Vec<Vec<(u8, u8)>>>, // [ty][k]: (h, f): f got from h alone
     always: Vec<Vec<M>>,            // [ty][k]: factors got from nothing
+    dm: Vec<Vec<M>>,                // [ty][cost]: factors that count as spelled from that cost on
 }
 
 // the concatenation of x at (i,k) and y at (k,j), ty = (i,j)
@@ -156,7 +157,7 @@ fn cat_job(p: &P, all: &All, st: &TypeState, l: usize, ty: usize, a: usize, k: u
     let ng = tab.len();
     let mut rows = vec![0 as M; ng];
     for (yi, &y) in ys.masks.iter().enumerate() {
-        let mut base: M = p.always[ty][k];
+        let mut base: M = p.always[ty][k] | p.dm[ty][l];
         for &(h, f) in &p.yonly[ty][k] {
             if y >> h & 1 == 1 {
                 base |= 1 << f;
@@ -197,7 +198,7 @@ fn cat_job(p: &P, all: &All, st: &TypeState, l: usize, ty: usize, a: usize, k: u
     (out, dead)
 }
 
-fn alt_job(all: &All, st: &TypeState, l: usize, ty: usize, a: usize) -> (Vec<(M, Prov)>, usize) {
+fn alt_job(p: &P, all: &All, st: &TypeState, l: usize, ty: usize, a: usize) -> (Vec<(M, Prov)>, usize) {
     let xs = &all[a][ANY][ty];
     let ys = &all[l - 1 - a][CAT][ty];
     let mut out = vec![];
@@ -206,7 +207,7 @@ fn alt_job(all: &All, st: &TypeState, l: usize, ty: usize, a: usize) -> (Vec<(M,
     let mut cache = vec![!0 as M; CACHE];
     for (xi, &x) in xs.masks.iter().enumerate() {
         for (yi, &y) in ys.masks.iter().enumerate() {
-            let r = x | y;
+            let r = x | y | p.dm[ty][l];
             let slot = (hash(r) & (CACHE as u64 - 1)) as usize;
             if cache[slot] == r {
                 continue;
@@ -233,16 +234,17 @@ fn work(p: &P, all: &All, st: &mut TypeState, l: usize, ty: usize, cats: Vec<(M,
     let n = p.n;
     let (i, j) = (ty / n, ty % n);
     let mut cur: [Bucket; 3] = Default::default();
+    let d = p.dm[ty][l];
     let mut atoms: Vec<(M, Prov)> = vec![];
     if l == 1 {
         for d in 0..2 {
             if (2 * i + d) % n == j {
-                atoms.push((p.digit[i][d], Prov::Digit(d as u8)));
+                atoms.push((p.digit[i][d] | p.dm[ty][l], Prov::Digit(d as u8)));
             }
         }
     }
     if l == 2 && i == j {
-        atoms.push((p.eps[ty], Prov::Eps));
+        atoms.push((p.eps[ty] | d, Prov::Eps));
     }
     if p.inject[ty] == l {
         atoms.push((if p.nf[ty] == 0 { 0 } else { (!0 as M) >> (128 - p.nf[ty]) }, Prov::Full));
@@ -250,7 +252,7 @@ fn work(p: &P, all: &All, st: &mut TypeState, l: usize, ty: usize, cats: Vec<(M,
     if l >= 3 {
         let b = &all[l - 2][ANY][ty];
         for k in 0..b.masks.len() {
-            atoms.push((b.masks[k], Prov::Paren(k as u32)));
+            atoms.push((b.masks[k] | d, Prov::Paren(k as u32)));
         }
     }
     if l >= 2 && i == j {
@@ -265,14 +267,14 @@ fn work(p: &P, all: &All, st: &mut TypeState, l: usize, ty: usize, cats: Vec<(M,
                 }
                 s = s2;
             }
-            atoms.push((s, Prov::Star(k as u32)));
+            atoms.push((s | d, Prov::Star(k as u32)));
         }
     }
     let mut alts = alts;
     if l >= 2 && i == j {
         let b = &all[l - 1][ANY][ty];
         for k in 0..b.masks.len() {
-            alts.push((b.masks[k] | p.eps[ty], Prov::AltEps(k as u32)));
+            alts.push((b.masks[k] | p.eps[ty] | d, Prov::AltEps(k as u32)));
         }
     }
     let text = |pv: Prov| -> String {
@@ -350,6 +352,7 @@ fn main() {
     let text = std::fs::read_to_string(&args[4]).unwrap();
     let mut tests: Vec<Vec<u8>> = vec![];
     let mut tracked: Vec<(usize, Vec<u8>)> = vec![];
+    let mut cutoff: HashMap<(usize, Vec<u8>), usize> = HashMap::new();
     let mut explicit = false;
     for line in text.lines() {
         let v: Vec<&str> = line.split_whitespace().collect();
@@ -359,7 +362,12 @@ fn main() {
         if v[0] == "T" {
             explicit = true;
             let u: Vec<u8> = if v[2] == "e" { vec![] } else { v[2].bytes().map(|c| c - b'0').collect() };
-            tracked.push((v[1].parse().unwrap(), u));
+            let i: usize = v[1].parse().unwrap();
+            if v.len() > 3 {
+                // `T i bits c`: from cost c on the factor counts as spelled
+                cutoff.insert((i, u.clone()), v[3].parse().unwrap());
+            }
+            tracked.push((i, u));
         } else {
             tests.push(v[0].bytes().map(|c| c - b'0').collect());
         }
@@ -434,7 +442,14 @@ fn main() {
             inject[v[0] * n + v[1]] = v[2];
         }
     }
-    let p = P { n, nf: count, inject, eps, digit, splits, xonly, yonly, always };
+    let mut dm: Vec<Vec<M>> = vec![vec![0; maxcost + 1]; n * n];
+    for ((i, u), &c) in &cutoff {
+        let (ty, f) = by_start[*i][u];
+        for l in c..=maxcost {
+            dm[ty][l] |= 1 << f;
+        }
+    }
+    let p = P { n, nf: count, inject, eps, digit, splits, xonly, yonly, always, dm };
     let empty: [Vec<Bucket>; 3] = [vec![Bucket::default(); n * n], vec![Bucket::default(); n * n], vec![Bucket::default(); n * n]];
     let mut all: All = vec![empty.clone()];
     let states: Vec<std::sync::RwLock<TypeState>> = (0..n * n).map(|_| std::sync::RwLock::new(TypeState::default())).collect();
@@ -490,7 +505,7 @@ fn main() {
                         cands[ty].lock().unwrap().0.extend(r);
                         deads.fetch_add(d, std::sync::atomic::Ordering::Relaxed);
                     } else {
-                        let (r, d) = alt_job(&all, &st, l, ty, a);
+                        let (r, d) = alt_job(&p, &all, &st, l, ty, a);
                         cands[ty].lock().unwrap().1.extend(r);
                         deads.fetch_add(d, std::sync::atomic::Ordering::Relaxed);
                     }

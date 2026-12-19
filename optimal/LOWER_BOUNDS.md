@@ -496,3 +496,22 @@ State elimination gives 80 characters for binary mod 7:
 
 A subset construction against the residue automaton confirms that it is
 correct. Whether 80 is optimal is the next question; see below.
+
+## Does 10 = 2 · 5 split the decimal problem? (No.)
+
+Two readings of the idea, neither of which helps.
+
+*Intersection.* A split into a "base 2 part" and a "base 5 part" joined by
+intersection would need two coarser conditions whose conjunction is
+divisibility by 7. There are none: 7 is prime, and the digit maps
+x → 3x + d generate a group that is 2-transitive on the residues, so the
+residue automaton has no proper quotient.
+
+*Composition.* A digit is d = 5a + b with a ∈ {0, 1} and b ∈ {0, …, 4}, and
+one decimal step is x → 5(2x + a) + b: a binary step followed by a base-5
+step. This is a 14-state automaton that reads a bit and a base-5 digit in
+turn, and the decimal language is its image under (a, b) → 5a + b. But
+eliminating the seven intermediate states gives back the decimal automaton,
+and an expression over the alternating alphabet only translates to digits if
+every subexpression spans whole pairs. So bounds for the binary automaton
+x → 2x + b do not transfer.
