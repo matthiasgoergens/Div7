@@ -27,8 +27,9 @@ from math import gcd
 ATOM, CAT, ANY = 0, 1, 2
 
 
-def run(b, n, m, maxlen, verbose=True):
-    assert gcd(b, n) == 1
+def run(b, n, m, maxlen, verbose=True, mult=None):
+    mult = b if mult is None else mult
+    assert gcd(mult, n) == 1
     off = [0]
     for l in range(m + 1):
         off.append(off[-1] + b ** l)
@@ -66,12 +67,19 @@ def run(b, n, m, maxlen, verbose=True):
                 return s
             s = s2
 
-    delta = lambda q, d: (b * q + d) % n
+    delta = lambda q, d: (mult * q + d) % n
     # target: all non-empty closed walks at 0 of length <= m
     tgt = 0
     for l in range(1, m + 1):
         for v in range(b ** l):
-            if v % n == 0:
+            q, ds = 0, []
+            x = v
+            for _ in range(l):
+                ds.append(x % b)
+                x //= b
+            for d in reversed(ds):
+                q = delta(q, d)
+            if q == 0:
                 tgt |= 1 << (off[l] + v)
 
     # store[cls][(i,j)] = list of (cost, lang, text); bylen[cls][cost][(i,j)] = list of (lang, text)
@@ -161,4 +169,5 @@ def run(b, n, m, maxlen, verbose=True):
 
 if __name__ == "__main__":
     b, n, m, maxlen = map(int, sys.argv[1:5])
-    print(run(b, n, m, maxlen))
+    mult = int(sys.argv[5]) if len(sys.argv) > 5 else None
+    print(run(b, n, m, maxlen, mult=mult))

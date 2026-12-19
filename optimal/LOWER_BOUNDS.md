@@ -139,3 +139,49 @@ repetitions as in Eggan's cycle-rank argument forces `|S|` nested stars with
 distinct labels. The gap is the union step of that argument (if `A|B` covers
 a rich family of walks, one branch covers a rich subfamily), which needs a
 careful statement before this counts as a proof.
+
+## The unit-cost core problem and its pattern
+
+Core problem `K_n`: `n` residues, one symbol per (source, target) pair, i.e.
+the complete digraph with loops, each edge its own letter of cost 1. For
+`n = 7` with `δ(q,c) = 3q + c` this is our automaton with one symbol per
+digit class; its optimum is a lower bound for the real problem (map each
+digit to its class; lengths can only shrink).
+
+State-elimination optima (`opt.py`, `mult=1` or `3`, same numbers):
+
+| n | characters | positions |
+|---|---|---|
+| 2 | 9 | 4 |
+| 3 | 35 | 16 |
+| 4 | 139 | 64 |
+| 7 | 8875 | 4096 |
+
+Characters satisfy `c(n) = 4 c(n-1) - 1`; positions are `4^(n-1)`.
+`typed_search.py` proves 9 optimal for `n = 2`; `width_search.py` (operators
+free, loops starred for free) proves 4 positions optimal for `n = 2`.
+For `n = 3` both searches still double their frontier per level and were
+stopped (characters: no hit up to 9; positions: no hit up to 10), so plain
+dominance is not enough beyond 3 or 4 states.
+
+## Conjecture (the shortcut that would make the search finite and small)
+
+Let `E` be well-typed and cover `P(i,T,j)` (`i, j ∉ T`). For a position `p`
+let `Req(p)` be the set of `v ∈ T` that every run through `p` visits.
+
+**Conjecture.** For every `Q ⊆ T` at least `3^|Q|` positions have
+`Req(p) = Q`.
+
+In the state-elimination expression this holds with equality (for each
+required vertex a position is before its first visit, inside its loop, or
+after its last visit), and `Σ_{Q ⊆ T} 3^|Q| = 4^|T|` recovers the position
+count. For `|Q| ≤ 1` it is immediate (the edges into, at and out of `v`).
+Known obstacle: expressions that share a prefix between walks that later
+diverge (`M (N1 | N2)`) have positions with no single run avoiding several
+vertices at once, so `Req` alone may be the wrong statistic; the first-step
+factored expression for `|T| = 2` has 19 positions, 12 of them requiring
+both vertices, so it does not beat 16 but shows the bookkeeping is subtle.
+
+If a statement of this kind is proved, the position bound for 7 residues is
+4096, and the same bookkeeping with operator and parenthesis counts is what
+an exact proof of 8875 (core) and then 10791 (digits) would be built on.

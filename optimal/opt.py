@@ -131,12 +131,13 @@ def plus(x):
     return Node("plus", (x,))
 
 
-def solve(N=7, base=10, forms=("last", "first", "star", "ends")):
+def solve(N=7, base=10, forms=("last", "first", "star", "ends"), mult=None):
+    mult = base if mult is None else mult
     Q = range(N)
     sym_of = {}
     for i in Q:
         for d in range(base):
-            j = (base * i + d) % N
+            j = (mult * i + d) % N
             sym_of.setdefault((i, j), set()).add(d)
     best = {}  # (i, T, j) -> [node per ctx]
 
