@@ -448,3 +448,51 @@ whose increment depends on the digit and on i mod 6; counting it needs either
 Both estimates come out well above 10,791. An exact optimum for this variant
 looks harder than for plain expressions, not easier, because typedness of
 subexpressions is lost.
+
+## Binary divisibility by 5: a second complete optimality proof (Lean)
+
+For binary numerals divisible by 5 the shortest pattern has 36 characters:
+
+    theorem Bin5.optimal :
+      (∀ w, GrepX best w ↔ IsDivN 5 w) ∧
+      ∀ s : String, (∀ w, GrepX s w ↔ IsDivN 5 w) → best.length ≤ s.length
+
+with `best = "(0|1(10)*(0|11)(01*0(01)*(1|00))*1)+"`. Axioms: the three
+standard ones and four `native_decide` instances (the table check, the
+equivalence certificate, and the length and parse of the string).
+
+The 14-character proof for mod 3 abstracted a subexpression by its words of
+length at most 5. That does not scale: for mod 5 a truncation at length 8 is
+too weak (it admits a 35-character expression that is wrong on longer words)
+and one at length 12 has millions of undominated entries by cost 20. Two new
+shortcuts replace it. Both are generic in the modulus (`lean/Div7/BinGen.lean`,
+`BinCheck.lean`, `BinCorrect.lean`); `Bin5.lean` only instantiates them.
+
+**Test-word factors.** Fix a finite list of test words, each a multiple of n.
+The abstract value of a subexpression of type (i, j) is the set of pairs
+(i, u) it spells, where u is a factor of a test word that starts at residue i
+inside that word and ends at residue j. Factors of factors are factors, so
+this abstraction commutes with concatenation, alternation and star exactly.
+A correct pattern must spell every test word, so the least cost at which a
+table entry of type (0, 0) contains all test words is a lower bound, whatever
+the test words are.
+
+**Counterexample-guided choice of the test words** (`cegar.py` driving
+`tsearch/src/bin/factors.rs`). Start from the short multiples. Whenever the
+search finds an expression below the target that spells all test words, it is
+either correct (then the target was wrong) or it misses some multiple; the
+shortest missing multiples become new test words. For mod 5 this stops with
+28 test words, and 20 of them suffice. The untrusted search is in Rust; the
+Lean development rebuilds the table (about 25,000 entries) with an unverified
+function and checks it with a verified Boolean checker under `native_decide`.
+
+Correctness of the 36 characters is the Antimirov-derivative certificate
+checker already used for the decimal expression, generalised to an arbitrary
+transition function with a dead state.
+
+State elimination gives 80 characters for binary mod 7:
+
+    (0|1(1|0((0|11)(1|00))*(10|(0|11)01))(01*0(0|1((1|00)(0|11))*(01|(1|00)10)))*1)+
+
+A subset construction against the residue automaton confirms that it is
+correct. Whether 80 is optimal is the next question; see below.
