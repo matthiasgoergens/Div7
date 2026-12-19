@@ -41,8 +41,7 @@ def cArith (cf : Cfg) : Bool :=
 
 def cSplit (cf : Cfg) : Bool :=
   (res cf).all fun i => (res cf).all fun j => (cf.F i j).all fun w => (splits w).all fun p =>
-    decide (p.1 ∈ cf.F i (rs cf.n i p.1)) && decide (p.2 ∈ cf.F (rs cf.n i p.1) j) &&
-      decide (((cf.F i (rs cf.n i p.1)).idxOf p.1, (cf.F (rs cf.n i p.1) j).idxOf p.2, (cf.F i j).idxOf w)
+    decide (((cf.F i (rs cf.n i p.1)).idxOf p.1, (cf.F (rs cf.n i p.1) j).idxOf p.2, (cf.F i j).idxOf w)
         ∈ cf.tri i (rs cf.n i p.1) j)
 
 def cAtoms (cf : Cfg) : Bool :=
@@ -104,13 +103,12 @@ theorem arith_spec (h : cArith cf = true) :
 
 theorem split_spec (h : cSplit cf = true) :
     ∀ i j k, i < cf.n → j < cf.n → k < cf.n → ∀ u v, u ++ v ∈ cf.F i j → rs cf.n i u = k →
-    u ∈ cf.F i k ∧ v ∈ cf.F k j ∧
       ((cf.F i k).idxOf u, (cf.F k j).idxOf v, (cf.F i j).idxOf (u ++ v)) ∈ cf.tri i k j := by
   intro i j k hi hj _ u v huv hmid
   simp only [cSplit, List.all_eq_true] at h
   have := h i (mem_res hi) j (mem_res hj) (u ++ v) huv (u, v) (mem_splits u v)
-  simp only [hmid, Bool.and_eq_true, decide_eq_true_eq] at this
-  exact ⟨this.1.1, this.1.2, this.2⟩
+  simp only [hmid, decide_eq_true_eq] at this
+  exact this
 
 theorem atoms_spec (h : cAtoms cf = true) : ∀ i d, i < cf.n → d ∈ digits →
     Dom cf 0 i ((2 * i + digitVal d) % cf.n) 1 (bitOf (cf.F i ((2 * i + digitVal d) % cf.n)) [d]) := by

@@ -90,8 +90,11 @@ theorem bitOf_bit {L : List (List Char)} {u : List Char} (h : u ∈ L) :
     (bitOf L u).testBit (L.idxOf u) = true := by
   simp [bitOf, h, Nat.testBit_two_pow]
 
+/-- Concatenation of masks.  A part that is not listed has the length of its list as index
+(`List.idxOf`), and counts as spelled. -/
 def catM (cf : Cfg) (i k j x y : Nat) : Nat :=
-  orBits (((cf.tri i k j).filter fun t => x.testBit t.1 && y.testBit t.2.1).map (·.2.2))
+  orBits (((cf.tri i k j).filter fun t =>
+    (t.1 == (cf.F i k).length || x.testBit t.1) && (t.2.1 == (cf.F k j).length || y.testBit t.2.1)).map (·.2.2))
 
 /-- Candidate for the star of `x` at type `(i, i)`; the rules ask that it is closed. -/
 def starM (cf : Cfg) (i x : Nat) : Nat :=
@@ -106,7 +109,6 @@ structure Rules (cf : Cfg) : Prop where
   inj : ∀ a b d, a < cf.n → b < cf.n → d < 3 → (2 * a + d) % cf.n = (2 * b + d) % cf.n → a = b
   distinct : ∀ a, a < cf.n → (2 * a) % cf.n ≠ (2 * a + 1) % cf.n
   split : ∀ i j k, i < cf.n → j < cf.n → k < cf.n → ∀ u v, u ++ v ∈ cf.F i j → rs cf.n i u = k →
-    u ∈ cf.F i k ∧ v ∈ cf.F k j ∧
       ((cf.F i k).idxOf u, (cf.F k j).idxOf v, (cf.F i j).idxOf (u ++ v)) ∈ cf.tri i k j
   atom : ∀ i d, i < cf.n → d ∈ digits →
     Dom cf 0 i ((2 * i + digitVal d) % cf.n) 1 (bitOf (cf.F i ((2 * i + digitVal d) % cf.n)) [d])
@@ -221,12 +223,21 @@ theorem catM_spec (R : Rules cf) {i k j : Nat} (hi : i < cf.n) (hk : k < cf.n) (
     (hu : u ∈ cf.F i k → x.testBit ((cf.F i k).idxOf u) = true)
     (hv : v ∈ cf.F k j → y.testBit ((cf.F k j).idxOf v) = true) :
     (catM cf i k j x y).testBit ((cf.F i j).idxOf (u ++ v)) = true := by
-  obtain ⟨m1, m2, m3⟩ := R.split i j k hi hj hk u v huv hmid
+  have m3 := R.split i j k hi hj hk u v huv hmid
   unfold catM
   rw [testBit_orBits, List.mem_map]
   refine ⟨((cf.F i k).idxOf u, (cf.F k j).idxOf v, (cf.F i j).idxOf (u ++ v)), ?_, rfl⟩
   rw [List.mem_filter]
-  exact ⟨m3, by simp [hu m1, hv m2]⟩
+  refine ⟨m3, ?_⟩
+  have a1 : ((cf.F i k).idxOf u == (cf.F i k).length || x.testBit ((cf.F i k).idxOf u)) = true := by
+    by_cases m : u ∈ cf.F i k
+    · simp [hu m]
+    · simp [List.idxOf_eq_length m]
+  have a2 : ((cf.F k j).idxOf v == (cf.F k j).length || y.testBit ((cf.F k j).idxOf v)) = true := by
+    by_cases m : v ∈ cf.F k j
+    · simp [hv m]
+    · simp [List.idxOf_eq_length m]
+  simp only [a1, a2, Bool.and_self]
 
 /-! ## Simulation: every subexpression is dominated by a table entry -/
 
@@ -350,8 +361,7 @@ theorem star_mem (R : Rules cf) {a : Nat} (ha : a < cf.n) {r : Re} {x S : Nat}
     intro hq hw
     cases hq
     have hk := hloop u hu
-    obtain ⟨_, m2, _⟩ := R.split a a a ha ha ha u v hw hk
-    exact sub_imp h2 _ (catM_spec R ha ha ha hw hk (fun m => hx u m hu) (fun _ => ih rfl m2))
+    exact sub_imp h2 _ (catM_spec R ha ha ha hw hk (fun m => hx u m hu) (fun m => ih rfl m))
 
 /-- Star, plus and optional: all are contained in the star of the operand. -/
 theorem sim_starlike (R : Rules cf) {r Rr : Re} {k : Nat}
