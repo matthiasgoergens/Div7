@@ -1,0 +1,141 @@
+# Towards a proof of optimality: shortcuts and lower bounds
+
+Status: hand proofs, not yet formalised in Lean unless stated.
+
+## Setting
+
+* `δ(q, d) = (10 q + d) mod 7` is the residue automaton; `L` is the set of
+  non-empty digit strings `w` with `δ(0, w) = 0`.
+* Since `gcd(10, 7) = 1`, each digit acts on the residues as a permutation.
+  Hence every word does: `δ(q, w) = δ(q', w)` implies `q = q'`. Everything
+  below uses only this (so it applies to base `b` mod `n` whenever
+  `gcd(b, n) = 1`, and fails otherwise: binary multiples of 2 are matched by
+  `(1*0)+`, which is not of the form described here).
+* Regexes: literal digits, bracket expressions of digits, `( )`, `|`
+  (empty branches allowed), `*`, `+`, `?`. No empty-language construct
+  exists, so every subexpression has a non-empty language. **Not yet covered:**
+  intervals `{m,n}`, anchors and word-boundary assertions inside the pattern.
+* A *position* of a regex `R` is an occurrence of a literal or bracket; its
+  *label* is its set of digits. Standard (Glushkov) facts: a word
+  `a1…ak` is in `L(R)` iff there are positions `p1…pk` with `ai ∈ label(pi)`,
+  `p1 ∈ First(R)`, `p(i+1) ∈ Follow(pi)`, `pk ∈ Last(R)`. Because there is no
+  empty-language construct, every position lies on such an accepting
+  sequence (it is *useful*).
+
+## Lemma 1 (positions have residues)
+
+Let `L(R) = L`. For every position `p` there is a residue `ρ(p)` such that
+every word spelled by a position sequence from `First(R)` ending in `p` has
+residue `ρ(p)`.
+
+*Proof.* Let `u, u'` be two such words. As `p` is useful there is a position
+sequence from `p` to `Last(R)`, spelling some `v`. Then `uv, u'v ∈ L(R) = L`,
+so `δ(δ(0,u), v) = 0 = δ(δ(0,u'), v)`, and `v` acts injectively. ∎
+
+## Lemma 2 (brackets are single-class)
+
+All digits in `label(p)` are congruent mod 7.
+
+*Proof.* Take a sequence ending in `p` and replace its last letter `a` by
+`a' ∈ label(p)`: both words reach `p`, so by Lemma 1
+`δ(q, a) = δ(q, a')` for the residue `q` of the common prefix, i.e.
+`a ≡ a' (mod 7)`. ∎
+
+## Lemma 3 (every subexpression is typed)
+
+For every subexpression occurrence `E` of `R` there are residues `in(E)`,
+`out(E)` with `δ(in(E), w) = out(E)` for every `w ∈ L(E)`. Moreover
+`in = out` whenever `E` is nullable, and for the operand of `*`, `+`.
+For `E = A B`: `out(A) = in(B)`. For `E = A | B`: same type as `A` and `B`.
+
+*Proof.* If `q ∈ Follow`-predecessors of `p`, then `ρ(p) = δ(ρ(q), a)` for
+`a ∈ label(p)`, which determines `ρ(q)`. All positions in `First(E)` have the
+same predecessors outside `E` (those the context puts before `E`, or the
+start), so the residue before `E` is a single value `in(E)`. Symmetrically
+all positions of `Last(E)` have the same successors outside `E` (or the end,
+which forces residue 0), so words of `E` all end at one residue `out(E)`.
+The remaining claims are immediate from which positions follow which. ∎
+
+## Corollary 4 (coverage formulation)
+
+Call an expression *well-typed of type (i, j)* if it satisfies the
+constraints of Lemma 3 with `in = i`, `out = j` (atoms: a digit `d`, or a
+bracket of digits of one class, has type `(i, δ(i,d))` for each `i`).
+A well-typed `(0,0)` expression only matches words `w` with `δ(0,w) = 0`.
+Therefore:
+
+> The shortest regex for `L` is the cheapest well-typed `(0,0)` expression
+> that is not nullable and whose language **contains** every non-empty
+> closed walk at 0.
+
+Extra coverage inside a subexpression never hurts: all operators are
+monotone and well-typedness is preserved.
+
+## Corollary 5 (dominance)
+
+In a shortest regex, a subexpression may be replaced by any expression of
+the same type and syntactic class (atom / concatenation operand / any) that
+is no longer and covers a superset. A bottom-up search therefore only needs
+the Pareto-maximal (length, language) entries per type and class.
+
+## Lemma 6 (truncation)
+
+For any `m`, `L(E) ∩ Σ^{≤m}` is determined by the truncations of the
+subexpressions of `E`. So if no well-typed `(0,0)` expression of length
+`≤ k` covers all closed walks at 0 of length `≤ m`, then every regex for `L`
+is longer than `k`. As `m → ∞` these bounds converge to the true optimum of
+the relaxed problem (empty word allowed or not), because for each length
+there are finitely many expressions, each failing on some finite walk.
+
+`typed_search.py` implements Corollaries 4, 5 and Lemma 6.
+
+## A first explicit bound: at least 76 characters
+
+*Atoms (70).* For each residue `r` and digit `d` there is a word ending in
+`d` with residue `r`, extendable to a word of `L`; its position at that
+letter has `ρ = r` and label containing `d`. Positions with different `ρ`
+are different, and labels are single-class (Lemma 2). Covering the ten
+digits at a fixed residue costs at least `1+1+1+1` (digits 3,4,5,6) plus at
+least 2 for each of the classes {0,7}, {1,8}, {2,9} (two literals, or a
+bracket costing 4). That is 10 characters per residue, 70 in total.
+
+*Operators (6).* By induction on expressions,
+`|First(E)| ≤ 1 + #| + #{*,?}` (and one less if `E` is nullable).
+`First(R)` must contain positions for all seven classes, so `R` contains at
+least 6 characters among `| * ?`. ∎
+
+## Results of the typed search
+
+| base, modulus | state-elimination optimum | proved lower bound | method |
+|---|---|---|---|
+| 2, 3 | 14 | 14 (optimal) | typed search, m = 9, 8 s |
+
+(More rows to come.)
+| 2, 5 | 36 | > 15 (search stopped) | typed search, m = 10; frontier grows about 1.65x per level |
+
+## Symmetry (shortcut, class level only)
+
+For a unit `u` mod 7 and any `t`, `q ↦ u q + t` together with the class map
+`c ↦ u c − 2 t` is an automorphism of the residue automaton (42 maps; the 6
+with `t = 0` fix state 0; `u = 6` is negation). They permute the digit
+*classes*, but not the digits: classes 0, 1, 2 have two digits and 3..6 have
+one, and only `u = 1` preserves that. So the symmetry applies to the
+unit-cost core problem (one symbol per class), whose optimum is a lower bound
+ingredient for the real one, and can cut that search by the group order.
+
+## Sketch, not yet proved: at least 127 stars
+
+Claim: for every non-empty set `S` of residues, `R` contains nested stars
+whose labels (the residue at which the star body loops, Lemma 3) are exactly
+the elements of `S`, with no star labelled outside `S` around them. Different
+`S` then give different innermost stars, so `R` has at least `2^7 − 1 = 127`
+stars, and most of them need parentheses and their own loop atoms, which
+would push the bound into the hundreds.
+
+Why it should hold: a walk that stays inside `S` can only enter a star
+labelled in `S` (entering a star means being at its label). Walks that
+repeat a cycle often enough must run around a star, and nesting the
+repetitions as in Eggan's cycle-rank argument forces `|S|` nested stars with
+distinct labels. The gap is the union step of that argument (if `A|B` covers
+a rich family of walks, one branch covers a rich subfamily), which needs a
+careful statement before this counts as a proof.
