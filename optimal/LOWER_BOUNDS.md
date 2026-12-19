@@ -615,10 +615,66 @@ for the seven residues. For comparison: without the operator it gives 241;
 unweighted, with every edge counted once, 3 · 2^6 - 2 = 190; plain doubling
 from the nine edges of three residues 144.
 
-What the 305 counts is the atoms and one operator per innermost star. Not yet
-used: parentheses and `|` (the two-residue expression `(a|bc*d)*` has 9
-characters where the recurrence counts 6, and that gap is doubled five times),
-and a computed base case for three residues (the search of the previous
-section found 13 atoms where the unweighted recurrence gives 10; that search
-was restricted to expressions that stay inside the three residues and would
-have to be rerun with one outside residue before it can be used).
+What the 305 counts is the atoms and one operator per innermost star.
+
+## Machine-checked: 368 characters (one more operator at every level)
+
+    theorem div7_lower_368 (s : String) (h : ∀ w, GrepX s w ↔ IsDiv7 w) : 368 ≤ s.length
+
+Same files, same three axioms. The recurrence gains a 1 at every step:
+
+    f(C) ≥ min over l0 ≠ j in C of  f(C - l0) + f(C - j) + #digits(l0 → j) + #digits(j → l0) + 1
+
+The 1 is the star around the level. The walk `W` of level `C` consists of a
+block `w_l^M` for every `l ∈ C` and a tour through all edges, and hardness asks
+for a high power of `W`. The step for 305 only used one copy of `W`. A high
+power needs a star `Q*` whose body `Q` does not cover it (`top_all`: the same
+descent through concatenation and union as before), and the claim is that `Q`
+alone already weighs `f(C - l0) + f(C - j) + ...` (`star_step`), so that the
+`*` comes on top.
+
+The difficulty is that the rounds of `Q*` may cut every copy of `W`, at the
+residue `c` where the star loops, so `Q` need not cover `W` once. What survives:
+
+* the block `w_c^M` avoids `c`, so it lies inside one round, and `Q` covers a
+  high power of some walk. The invariant then gives `j`, `l0`, the cut-out
+  part `s` and the rest `Q'` of `Q`;
+* `Q` reads every edge, because every round is a word of `Q`;
+* if `Q` covers a high power of `w_j` (for instance when `c = j`), then `Q'`
+  does, and `Q'` is hard for `C - j` as before;
+* otherwise the rounds cut the block `w_j^M`. The complete rounds inside the
+  block are words of `Q` that avoid `j`, so they are words of `Q'`. And `Q'`
+  has a word that visits `j`, because `Q` reads an edge from `j` (new field
+  `vis` of `Rel`: cutting out a part that loops at `j` keeps a visit to `j`).
+  An expression with a word that avoids `j` and a word that visits `j` has a
+  `|`, `?`, `*` or `+` that can be removed without losing any word that avoids
+  `j` (`szp_drop`: follow the visiting word down to the innermost union or
+  star where the two kinds of words separate, and drop that branch). The
+  result `Q2` weighs one less than `Q'`, `Q2*` still covers the middle third
+  of the block (`star_cut`, `star_rounds`), and `Q2*` weighs what `Q'` weighs.
+  So `Q'` is as heavy as an expression that is hard for `C - j`.
+
+In the example `(a|bc*d)*` this is the `|`: after cutting out `c*`, the body
+`a|bd` has a round that stays at the first residue and one that visits the
+second, and the outer star serves both as the star of the level and as the
+innermost star of the first residue.
+
+For this the weight had to count `|` and `?` as well (the parser gives one
+character for each), and every operator wherever it sits (`V` is now always
+true in `SzP`); the blocks have the power `3 · thr Fb`, so that the first and
+last third absorb the two incomplete rounds.
+
+`hv` now evaluates to 368 = 305 + 63: one for each of the 63 steps of the
+recurrence. The upper bound is still 10,791.
+
+Not yet used: parentheses (the star of a level has a body that is not a single
+atom, so it needs two more characters; that would be another 126 if it can be
+attached to the same star), brackets (a bracket with two digits has four
+characters and is counted as two), and a computed base case for three
+residues. For the last one there is a search in the weight that the proof
+counts (letters and stars 1, union and the empty word free;
+`tsearch/src/bin/coverw.rs`). On a two-residue test walk it finds
+`((00)? (01 (11)? (11)? 10)?)*` at cost 6: short runs are cheaper as `x?x?`
+than as `x*`, so the walks have to be long before a computed base beats the
+recurrence. The run for three residues on the 28-step walk was stopped at
+cost 10 without a cover and is not finished.

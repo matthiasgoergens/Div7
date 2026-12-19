@@ -273,6 +273,7 @@ structure Rel (D : Nat → List Char → Prop) (E E' : Re) (a b j : Nat) : Prop 
     ∃ p', Matches E' (p' ++ u) ∧ rs a p' = rs a p
   inn : ∀ p u q, Matches E (p ++ u ++ q) → Av j (rs a p) u →
     (∃ p' q', Matches E' (p' ++ u ++ q') ∧ rs a p' = rs a p) ∨ D (rs a p) u
+  vis : ∀ p q, Matches E (p ++ q) → rs a p = j → ∃ p' q', Matches E' (p' ++ q') ∧ rs a p' = j
 
 theorem Rel.refl {D : Nat → List Char → Prop} {E : Re} {a b j : Nat} (h : Typed E a b) :
     Rel D E E a b j where
@@ -282,6 +283,7 @@ theorem Rel.refl {D : Nat → List Char → Prop} {E : Re} {a b j : Nat} (h : Ty
   pre := fun _ q hm _ => ⟨q, hm⟩
   suf := fun p _ hm _ => ⟨p, hm, rfl⟩
   inn := fun p _ q hm _ => .inl ⟨p, q, hm, rfl⟩
+  vis := fun p q hm hp => ⟨p, q, hm, hp⟩
 
 theorem Rel.alt {D : Nat → List Char → Prop} {F F' G G' : Re} {a b j : Nat}
     (rF : Rel D F F' a b j) (rG : Rel D G G' a b j) : Rel D (.alt F G) (.alt F' G') a b j where
@@ -325,6 +327,13 @@ theorem Rel.alt {D : Nat → List Char → Prop} {F F' G G' : Re} {a b j : Nat}
     · rcases rG.inn p u q hm hav with ⟨p', q', h, hs⟩ | hd
       · exact .inl ⟨p', q', .altR h, hs⟩
       · exact .inr hd
+  vis := by
+    intro p q hm hp
+    rcases matches_alt_iff.mp hm with hm | hm
+    · obtain ⟨p', q', h, hs⟩ := rF.vis p q hm hp
+      exact ⟨p', q', .altL h, hs⟩
+    · obtain ⟨p', q', h, hs⟩ := rG.vis p q hm hp
+      exact ⟨p', q', .altR h, hs⟩
 
 theorem Rel.cat {D : Nat → List Char → Prop} {F F' G G' : Re} {a k b j : Nat}
     (hF : Typed F a k) (rF : Rel D F F' a k j) (rG : Rel D G G' k b j) :
@@ -416,6 +425,23 @@ theorem Rel.cat {D : Nat → List Char → Prop} {F F' G G' : Re} {a k b j : Nat
       · refine .inl ⟨x' ++ p', q', by simpa [List.append_assoc] using Matches.cat hx' h1, ?_⟩
         rw [rs_append, rF.ty x' hx', hs]
       · exact .inr hd
+  vis := by
+    intro p q hm hp
+    obtain ⟨x, y, hxy, hx, hy⟩ := matches_cat_iff.mp hm
+    have hk : rs a x = k := hF x hx
+    rcases List.append_eq_append_iff.mp hxy with ⟨a', e1, e2⟩ | ⟨c', e1, e2⟩
+    · -- x = p ++ a', q = a' ++ y
+      rw [e1] at hx
+      obtain ⟨p', q', h1, hs⟩ := rF.vis p a' hx hp
+      obtain ⟨y', hy'⟩ := rG.ne ⟨y, hy⟩
+      exact ⟨p', q' ++ y', by simpa [List.append_assoc] using Matches.cat h1 hy', hs⟩
+    · -- p = x ++ c', y = c' ++ q
+      rw [e2] at hy
+      have hpc : rs k c' = j := by rw [← hp, e1, rs_append, hk]
+      obtain ⟨p', q', h1, hs⟩ := rG.vis c' q hy hpc
+      obtain ⟨x', hx'⟩ := rF.ne ⟨x, hx⟩
+      exact ⟨x' ++ p', q', by simpa [List.append_assoc] using Matches.cat hx' h1,
+        by rw [rs_append, rF.ty x' hx', hs]⟩
 
 section Star
 
@@ -551,6 +577,153 @@ theorem star_inn (hF : Typed F a a) (r : Rel D F F' a a j) :
         rw [e3]
         simpa [List.append_assoc] using Matches.starCons h3 h5
 
+/-- A word of a star that visits `j` has a round that visits `j`. -/
+theorem star_vis (hF : Typed F a a) (hne : a ≠ j) (ha : a < 7) :
+    ∀ {x : Re} {w : List Char}, Matches x w → x = .star F → ∀ p q, w = p ++ q → rs a p = j →
+      ∃ p1 q1, Matches F (p1 ++ q1) ∧ rs a p1 = j := by
+  intro x w hm
+  induction hm with
+  | set _ => intro hx; cases hx
+  | eps => intro hx; cases hx
+  | cat _ _ _ _ => intro hx; cases hx
+  | altL _ _ => intro hx; cases hx
+  | altR _ _ => intro hx; cases hx
+  | starNil =>
+    intro _ p q h hp
+    have := h.symm
+    simp at this
+    obtain ⟨rfl, rfl⟩ := this
+    rw [rs_nil ha] at hp
+    exact absurd hp hne
+  | @starCons r' x rest h1 h2 _ ih2 =>
+    intro hx p q h hp
+    cases hx
+    have hxa : rs a x = a := hF x h1
+    rcases List.append_eq_append_iff.mp h with ⟨a', e1, e2⟩ | ⟨c', e1, e2⟩
+    · exact ih2 rfl a' q e2 (by rw [← hp, e1, rs_append, hxa])
+    · exact ⟨p, c', by rw [← e1]; exact h1, hp⟩
+
+/-- The rounds that avoid `j` can be taken from another expression. -/
+theorem star_av (hF : Typed F a a) (hall : ∀ u, Matches F u → Av j a u → Matches F' u) :
+    ∀ {x : Re} {w : List Char}, Matches x w → x = .star F → Av j a w → Matches (.star F') w := by
+  intro x w hm
+  induction hm with
+  | set _ => intro hx; cases hx
+  | eps => intro hx; cases hx
+  | cat _ _ _ _ => intro hx; cases hx
+  | altL _ _ => intro hx; cases hx
+  | altR _ _ => intro hx; cases hx
+  | starNil => intro _ _; exact .starNil
+  | @starCons r' x rest h1 h2 _ ih2 =>
+    intro hx hav
+    cases hx
+    have h3 := av_right hav
+    rw [hF x h1] at h3
+    exact .starCons (hall x h1 (av_left hav)) (ih2 rfl h3)
+
+theorem star_mono (h : ∀ u, Matches F' u → Matches F u) :
+    ∀ {x : Re} {w : List Char}, Matches x w → x = .star F' → Matches (.star F) w := by
+  intro x w hm
+  induction hm with
+  | set _ => intro hx; cases hx
+  | eps => intro hx; cases hx
+  | cat _ _ _ _ => intro hx; cases hx
+  | altL _ _ => intro hx; cases hx
+  | altR _ _ => intro hx; cases hx
+  | starNil => intro _; exact .starNil
+  | @starCons r' x rest h1 h2 _ ih2 =>
+    intro hx
+    cases hx
+    exact .starCons (h x h1) (ih2 rfl)
+
+/-- A factor of a word of a star lies inside one round, or a round ends inside it. -/
+theorem star_cut (ha : a < 7) (hF : Typed F a a) :
+    ∀ {x : Re} {w : List Char}, Matches x w → x = .star F → ∀ p A r, w = p ++ A ++ r →
+      (∃ p1 q1, Matches F (p1 ++ A ++ q1) ∧ rs a p1 = rs a p) ∨
+      (∃ A1 A2, A = A1 ++ A2 ∧ rs a (p ++ A1) = a ∧ Matches (.star F) (A2 ++ r)) := by
+  intro x w hm
+  induction hm with
+  | set _ => intro hx; cases hx
+  | eps => intro hx; cases hx
+  | cat _ _ _ _ => intro hx; cases hx
+  | altL _ _ => intro hx; cases hx
+  | altR _ _ => intro hx; cases hx
+  | starNil =>
+    intro _ p A r h
+    have := h.symm
+    simp at this
+    obtain ⟨rfl, rfl, rfl⟩ := this
+    exact .inr ⟨[], [], rfl, by simpa using rs_nil ha, .starNil⟩
+  | @starCons r' x rest h1 h2 _ ih2 =>
+    intro hx p A r h
+    cases hx
+    have hxa : rs a x = a := hF x h1
+    rw [List.append_assoc] at h
+    rcases List.append_eq_append_iff.mp h with ⟨a', e1, e2⟩ | ⟨c', e1, e2⟩
+    · -- p = x ++ a', rest = a' ++ (A ++ r)
+      rcases ih2 rfl a' A r (by rw [e2, List.append_assoc]) with
+        ⟨p1, q1, hm1, hs⟩ | ⟨A1, A2, hA, hs, hrest⟩
+      · exact .inl ⟨p1, q1, hm1, by rw [hs, e1, rs_append, hxa]⟩
+      · exact .inr ⟨A1, A2, hA, by rw [e1, List.append_assoc, rs_append, hxa, hs], hrest⟩
+    · -- x = p ++ c', A ++ r = c' ++ rest
+      rcases List.append_eq_append_iff.mp e2 with ⟨a'', e3, _⟩ | ⟨c'', e3, e4⟩
+      · -- c' = A ++ a''
+        refine .inl ⟨p, a'', ?_, rfl⟩
+        rw [e1, e3] at h1
+        simpa [List.append_assoc] using h1
+      · -- A = c' ++ c'', rest = c'' ++ r
+        exact .inr ⟨c', c'', e3, by rw [← e1]; exact hxa, by rw [← e4]; exact h2⟩
+
+/-- From a point between rounds: the rounds up to the end of `U`, if no round covers `A`. -/
+theorem star_rounds (ha : a < 7) (hF : Typed F a a) :
+    ∀ {x : Re} {w : List Char}, Matches x w → x = .star F → ∀ U A q, w = U ++ A ++ q →
+      (¬ ∃ p1 q1, Matches F (p1 ++ A ++ q1) ∧ rs a p1 = rs a U) →
+      (∀ r, Matches F r → ∀ x1 y1, U ++ A = x1 ++ r ++ y1 → rs a x1 = a → Matches F' r) →
+      ∃ y y', A ++ q = y ++ y' ∧ Matches (.star F') (U ++ y) := by
+  intro x w hm
+  induction hm with
+  | set _ => intro hx; cases hx
+  | eps => intro hx; cases hx
+  | cat _ _ _ _ => intro hx; cases hx
+  | altL _ _ => intro hx; cases hx
+  | altR _ _ => intro hx; cases hx
+  | starNil =>
+    intro _ U A q h _ _
+    have := h.symm
+    simp at this
+    obtain ⟨rfl, rfl, rfl⟩ := this
+    exact ⟨[], [], rfl, .starNil⟩
+  | @starCons r' x rest h1 h2 _ ih2 =>
+    intro hx U A q h hno hgood
+    cases hx
+    have hxa : rs a x = a := hF x h1
+    rw [List.append_assoc] at h
+    rcases List.append_eq_append_iff.mp h with ⟨a', e1, e2⟩ | ⟨c', e1, e2⟩
+    · -- U = x ++ a', rest = a' ++ (A ++ q)
+      have hx' : Matches F' x :=
+        hgood x h1 [] (a' ++ A) (by rw [e1]; simp [List.append_assoc]) (rs_nil ha)
+      have hUa : rs a U = rs a a' := by rw [e1, rs_append, hxa]
+      obtain ⟨y, y', hy, hm'⟩ := ih2 rfl a' A q (by rw [e2, List.append_assoc])
+        (fun ⟨p1, q1, hm1, hs1⟩ => hno ⟨p1, q1, hm1, hs1.trans hUa.symm⟩)
+        (fun r hr x1 y1 e hs => hgood r hr (x ++ x1) y1
+          (by rw [e1, List.append_assoc, e]; simp [List.append_assoc])
+          (by rw [rs_append, hxa, hs]))
+      refine ⟨y, y', hy, ?_⟩
+      rw [e1, List.append_assoc]
+      exact .starCons hx' hm'
+    · -- x = U ++ c', A ++ q = c' ++ rest
+      rcases List.append_eq_append_iff.mp e2 with ⟨a'', e3, _⟩ | ⟨c'', e3, _⟩
+      · -- c' = A ++ a''
+        refine absurd ⟨U, a'', ?_, rfl⟩ hno
+        rw [e1, e3] at h1
+        simpa [List.append_assoc] using h1
+      · -- A = c' ++ c''
+        have hx' : Matches F' x :=
+          hgood x h1 [] c'' (by rw [e1, e3]; simp [List.append_assoc]) (rs_nil ha)
+        refine ⟨c', c'' ++ q, by rw [e3, List.append_assoc], ?_⟩
+        rw [← e1]
+        simpa using Matches.starCons hx' (Matches.starNil (r := F'))
+
 theorem Rel.star (ha : a < 7) (hF : Typed F a a) (r : Rel D F F' a a j) :
     Rel D (.star F) (.star F') a a j where
   ne := fun _ => ⟨[], .starNil⟩
@@ -559,6 +732,13 @@ theorem Rel.star (ha : a < 7) (hF : Typed F a a) (r : Rel D F F' a a j) :
   pre := fun u q hm hav => star_pre hF r hm rfl u q rfl hav
   suf := fun p u hm hav => star_suf hF r hm rfl p u rfl hav
   inn := fun p u q hm hav => star_inn hF r hm rfl p u q rfl hav
+  vis := by
+    intro p q hm hp
+    by_cases hj : a = j
+    · exact ⟨[], [], .starNil, by rw [rs_nil ha]; exact hj⟩
+    · obtain ⟨p1, q1, h1, hs⟩ := star_vis hF hj ha hm rfl p q rfl hp
+      obtain ⟨p', q', h2, hs'⟩ := r.vis p1 q1 h1 hs
+      exact ⟨p', q', star_single h2, hs'⟩
 
 end Star
 
@@ -963,6 +1143,181 @@ theorem szp_noV {P : Nat → Nat → Prop} {V : Nat → Prop} : ∀ {E : Re} {a 
 
 /-! ## Pairs read by the expression and by what is left of it -/
 
+/-- An expression with a word that avoids `j` and a word that visits `j` has an operator
+that can be taken away without losing a word that avoids `j`. -/
+theorem szp_drop {P : Nat → Nat → Prop} {j : Nat} : ∀ {E : Re} {a k : Nat},
+    SzP P (fun _ => True) E a k → ∀ b, a < 7 → Typed E a b →
+    (∃ u, Matches E u ∧ Av j a u) → (∃ p q, Matches E (p ++ q) ∧ rs a p = j) →
+    ∃ (E' : Re) (k' : Nat), k' + 1 ≤ k ∧ SzP P (fun _ => True) E' a k' ∧
+      (∀ u, Matches E' u → Matches E u) ∧ (∀ u, Matches E u → Av j a u → Matches E' u) := by
+  intro E a k h
+  induction h with
+  | emp hE =>
+    intro b _ _ ⟨u, hu, _⟩ _
+    exact absurd hu (hE u)
+  | eps =>
+    intro b _ _ ⟨u, _, hav⟩ ⟨p, q, hm, hp⟩
+    have h0 := matches_eps_iff.mp hm
+    have hp0 : p = [] := (List.append_eq_nil_iff.mp h0).1
+    rw [hp0] at hp
+    exact absurd hp (hav [] u rfl)
+  | @setIn a S _ =>
+    intro b _ ht ⟨u, hu, hav⟩ ⟨p, q, hm, hp⟩
+    obtain ⟨c, hpc, hc⟩ := matches_set_iff.mp hm
+    obtain ⟨c0, rfl, _⟩ := matches_set_iff.mp hu
+    cases p with
+    | nil => exact absurd hp (hav [] [c0] rfl)
+    | cons x p' =>
+      simp at hpc
+      obtain ⟨hx, hp', _⟩ := hpc
+      rw [hp', hx] at hp
+      have h1 : rs a [c] = b := ht _ (Matches.set hc)
+      have h2 : rs a [c0] = b := ht _ hu
+      exact absurd (by rw [h2, ← h1]; exact hp) (hav [c0] [] (by simp))
+  | @setOut a S _ =>
+    intro b _ ht ⟨u, hu, hav⟩ ⟨p, q, hm, hp⟩
+    obtain ⟨c, hpc, hc⟩ := matches_set_iff.mp hm
+    obtain ⟨c0, rfl, _⟩ := matches_set_iff.mp hu
+    cases p with
+    | nil => exact absurd hp (hav [] [c0] rfl)
+    | cons x p' =>
+      simp at hpc
+      obtain ⟨hx, hp', _⟩ := hpc
+      rw [hp', hx] at hp
+      have h1 : rs a [c] = b := ht _ (Matches.set hc)
+      have h2 : rs a [c0] = b := ht _ hu
+      exact absurd (by rw [h2, ← h1]; exact hp) (hav [c0] [] (by simp))
+  | @cat F G a m ka kb hsF hF hsG ihF ihG =>
+    intro b ha ht ⟨u, hu, hav⟩ ⟨p, q, hm, hp⟩
+    obtain ⟨uF, uG, rfl, huF, huG⟩ := matches_cat_iff.mp hu
+    obtain ⟨hm7, hG⟩ := cat_typed_right hF ht huF
+    have havF := av_left hav
+    have havG := av_right hav
+    rw [hF uF huF] at havG
+    obtain ⟨x, y, hxy, hx, hy⟩ := matches_cat_iff.mp hm
+    have hk : rs a x = m := hF x hx
+    rcases List.append_eq_append_iff.mp hxy with ⟨a', e1, e2⟩ | ⟨c', e1, e2⟩
+    · -- x = p ++ a'
+      rw [e1] at hx
+      obtain ⟨F', k', hk', hs', hsub, hall⟩ := ihF m ha hF ⟨uF, huF, havF⟩ ⟨p, a', hx, hp⟩
+      refine ⟨.cat F' G, k' + kb, by omega, .cat hs' (fun w hw => hF w (hsub w hw)) hsG, ?_, ?_⟩
+      · intro w hw
+        obtain ⟨w1, w2, rfl, h1, h2⟩ := matches_cat_iff.mp hw
+        exact .cat (hsub w1 h1) h2
+      · intro w hw hav'
+        obtain ⟨w1, w2, rfl, h1, h2⟩ := matches_cat_iff.mp hw
+        exact .cat (hall w1 h1 (av_left hav')) h2
+    · -- p = x ++ c', y = c' ++ q
+      rw [e2] at hy
+      have hpc : rs m c' = j := by rw [← hp, e1, rs_append, hk]
+      obtain ⟨G', k', hk', hs', hsub, hall⟩ := ihG b hm7 hG ⟨uG, huG, havG⟩ ⟨c', q, hy, hpc⟩
+      refine ⟨.cat F G', ka + k', by omega, .cat hsF hF hs', ?_, ?_⟩
+      · intro w hw
+        obtain ⟨w1, w2, rfl, h1, h2⟩ := matches_cat_iff.mp hw
+        exact .cat h1 (hsub w2 h2)
+      · intro w hw hav'
+        obtain ⟨w1, w2, rfl, h1, h2⟩ := matches_cat_iff.mp hw
+        have h3 := av_right hav'
+        rw [hF w1 h1] at h3
+        exact .cat h1 (hall w2 h2 h3)
+  | @altIn F G a ka kb hsF hsG ihF ihG =>
+    intro b ha ht _ hvis
+    have htF : Typed F a b := fun w hw => ht w (.altL hw)
+    have htG : Typed G a b := fun w hw => ht w (.altR hw)
+    by_cases hF2 : (∃ u, Matches F u ∧ Av j a u) ∧ (∃ p q, Matches F (p ++ q) ∧ rs a p = j)
+    · obtain ⟨F', k', hk', hs', hsub, hall⟩ := ihF b ha htF hF2.1 hF2.2
+      refine ⟨.alt F' G, k' + kb + 1, by omega, .altIn hs' hsG, ?_, ?_⟩
+      · intro w hw
+        rcases matches_alt_iff.mp hw with hw | hw
+        · exact .altL (hsub w hw)
+        · exact .altR hw
+      · intro w hw hav'
+        rcases matches_alt_iff.mp hw with hw | hw
+        · exact .altL (hall w hw hav')
+        · exact .altR hw
+    · by_cases hG2 : (∃ u, Matches G u ∧ Av j a u) ∧ (∃ p q, Matches G (p ++ q) ∧ rs a p = j)
+      · obtain ⟨G', k', hk', hs', hsub, hall⟩ := ihG b ha htG hG2.1 hG2.2
+        refine ⟨.alt F G', ka + k' + 1, by omega, .altIn hsF hs', ?_, ?_⟩
+        · intro w hw
+          rcases matches_alt_iff.mp hw with hw | hw
+          · exact .altL hw
+          · exact .altR (hsub w hw)
+        · intro w hw hav'
+          rcases matches_alt_iff.mp hw with hw | hw
+          · exact .altL hw
+          · exact .altR (hall w hw hav')
+      · obtain ⟨p, q, hm, hp⟩ := hvis
+        rcases matches_alt_iff.mp hm with hm | hm
+        · refine ⟨G, kb, by omega, hsG, fun w hw => .altR hw, ?_⟩
+          intro w hw hav'
+          rcases matches_alt_iff.mp hw with hw | hw
+          · exact absurd ⟨⟨w, hw, hav'⟩, ⟨p, q, hm, hp⟩⟩ hF2
+          · exact hw
+        · refine ⟨F, ka, by omega, hsF, fun w hw => .altL hw, ?_⟩
+          intro w hw hav'
+          rcases matches_alt_iff.mp hw with hw | hw
+          · exact hw
+          · exact absurd ⟨⟨w, hw, hav'⟩, ⟨p, q, hm, hp⟩⟩ hG2
+  | @altOut F G a ka kb hnv _ _ _ _ =>
+    intro b _ _ _ _
+    exact absurd trivial hnv
+  | @starIn F a k hsF ihF =>
+    intro b ha ht ⟨u, hu, hav⟩ ⟨p, q, hm, hp⟩
+    obtain ⟨rfl, hF⟩ := typed_star ha ht
+    have hne : b ≠ j := by
+      have := hav [] u rfl
+      rwa [rs_nil ha] at this
+    obtain ⟨p1, q1, h1, hs1⟩ := star_vis hF hne ha hm rfl p q rfl hp
+    by_cases hav2 : ∃ u, Matches F u ∧ Av j b u
+    · obtain ⟨F', k', hk', hs', hsub, hall⟩ := ihF b ha hF hav2 ⟨p1, q1, h1, hs1⟩
+      refine ⟨.star F', k' + 1, by omega, .starIn hs', ?_, ?_⟩
+      · intro w hw
+        exact star_mono hsub hw rfl
+      · intro w hw hav'
+        exact star_av hF hall hw rfl hav'
+    · refine ⟨.eps, 0, by omega, .eps, ?_, ?_⟩
+      · intro w hw
+        rw [matches_eps_iff.mp hw]
+        exact .starNil
+      · intro w hw hav'
+        cases hw with
+        | starNil => exact .eps
+        | starCons h1' h2' => exact absurd ⟨_, h1', av_left hav'⟩ hav2
+  | @starOut F a k hnv _ _ =>
+    intro b _ _ _ _
+    exact absurd trivial hnv
+  | @plusIn F a k hsF ihF =>
+    intro b ha ht ⟨u, hu, hav⟩ ⟨p, q, hm, hp⟩
+    obtain ⟨u1, u2, rfl, hu1, hu2⟩ := matches_cat_iff.mp hu
+    obtain ⟨rfl, hF⟩ := typed_plus ha ht ⟨u1, hu1⟩
+    have hne : b ≠ j := by
+      have := hav [] (u1 ++ u2) rfl
+      rwa [rs_nil ha] at this
+    have hvisF : ∃ p1 q1, Matches F (p1 ++ q1) ∧ rs b p1 = j := by
+      obtain ⟨x, y, hxy, hx, hy⟩ := matches_cat_iff.mp hm
+      rcases List.append_eq_append_iff.mp hxy with ⟨a', e1, e2⟩ | ⟨c', e1, e2⟩
+      · rw [e1] at hx
+        exact ⟨p, a', hx, hp⟩
+      · rw [e2] at hy
+        exact star_vis hF hne ha hy rfl c' q rfl (by rw [← hp, e1, rs_append, hF x hx])
+    obtain ⟨F', k', hk', hs', hsub, hall⟩ := ihF b ha hF ⟨u1, hu1, av_left hav⟩ hvisF
+    refine ⟨.cat F' (.star F'), k' + 1, by omega, .plusIn hs', ?_, ?_⟩
+    · intro w hw
+      obtain ⟨w1, w2, rfl, h1, h2⟩ := matches_cat_iff.mp hw
+      exact .cat (hsub w1 h1) (star_mono hsub h2 rfl)
+    · intro w hw hav'
+      obtain ⟨w1, w2, rfl, h1, h2⟩ := matches_cat_iff.mp hw
+      have h3 := av_right hav'
+      rw [hF w1 h1] at h3
+      exact .cat (hall w1 h1 (av_left hav')) (star_av hF hall h2 rfl h3)
+  | @plusOut F a k hnv _ _ =>
+    intro b _ _ _ _
+    exact absurd trivial hnv
+  | @mono E a k k' _ hle ih =>
+    intro b ha ht h1 h2
+    obtain ⟨E', k'', hk, r⟩ := ih b ha ht h1 h2
+    exact ⟨E', k'', by omega, r⟩
+
 def UseRel (U : Nat × Char → Prop) (E E' : Re) (a : Nat) : Prop :=
   ∀ p, PairUse E a p → PairUse E' a p ∨ U p
 
@@ -1232,7 +1587,7 @@ theorem create {F E : Re} {k a : Nat} (hnd : C.Nodup)
     omega
   refine .inr ⟨a, l0, .eps, fun i u => Cov F a i u, PairUse E a, 0, k, haC.1, hl0,
     fun h => haC.2 h.symm, by omega, .eps, ?_, fun p hp => .inr hp, hpart, ?_⟩
-  · refine ⟨fun _ => ⟨[], .eps⟩, ?_, ?_, ?_, ?_, ?_⟩
+  · refine ⟨fun _ => ⟨[], .eps⟩, ?_, ?_, ?_, ?_, ?_, fun _ _ _ _ => ⟨[], [], .eps, rs_nil ha⟩⟩
     · intro w hw
       rw [matches_eps_iff.mp hw]
       exact rs_nil ha
