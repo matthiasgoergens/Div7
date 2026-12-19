@@ -1,0 +1,6 @@
+name = "div7"
+defaultTargets = ["Div7"]
+
+[[lean_lib]]
+name = "Div7"
+precompileModules = true
