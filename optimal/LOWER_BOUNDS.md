@@ -563,12 +563,12 @@ are what state elimination suggests, about 16 and 64, the bound becomes
 4096 atoms, so the method cannot close the gap, but it can replace 76 by a
 number in the hundreds.
 
-## Machine-checked: 241 characters (Lean, doubling without an index lemma)
+## Machine-checked: 305 characters (Lean, doubling without an index lemma)
 
 `lean/Div7/Size.lean`, `Double.lean` and `Levels.lean` prove, with only the
 three standard axioms and no `native_decide`:
 
-    theorem div7_lower_241 (s : String) (h : ∀ w, GrepX s w ↔ IsDiv7 w) : 241 ≤ s.length
+    theorem div7_lower_305 (s : String) (h : ∀ w, GrepX s w ↔ IsDiv7 w) : 305 ≤ s.length
 
 This replaces 76 as the proved lower bound for decimal divisibility by 7. The
 upper bound is still 10,791.
@@ -597,24 +597,28 @@ whose body covers no high power, and is carried outwards through every
 operator (`Rel.cat`, `Rel.alt`, `Rel.star` in `Double.lean`). At the root, `E`
 covers a high power of `w_j`, so `E'` does, and `E'` and `s` are disjoint.
 
-**More than doubling.** Weights are counted relative to a set of edges
-(`SzP P E a k`: the atoms of `E` that read an edge in `P` weigh at most `k`; a
-bracket with two or more digits weighs 2). The part `s` is counted on the
-edges inside `C` without `l0`, the rest `E'` on the edges inside `C` without
-`j`, and the digits that lead from `l0` to `j` or back are in neither set, so
-they come on top:
+**More than doubling.** Weights are counted relative to a set of edges and
+residues (`SzP P V E a k`: the atoms of `E` that read an edge in `P`, and the
+`*` and `+` of the starred parts that loop at a residue in `V`, weigh at most
+`k`; a bracket with two or more digits weighs 2). The part `s` is counted on
+`C` without `l0`, the rest `E'` on `C` without `j`, and the digits that lead
+from `l0` to `j` or back are in neither set, so they come on top:
 
     f(C) ≥ min over l0 ≠ j in C of  f(C - l0) + f(C - j) + #digits(l0 → j) + #digits(j → l0)
-    f({i}) = number of digits that loop at i   (1 or 2)
+    f({i}) = (number of digits that loop at i) + 1
 
-`hv` in `Levels.lean` is this recurrence, and the kernel evaluates it to 241
-for the seven residues (unweighted, with every edge counted once, it gives
-3 · 2^6 - 2 = 190; plain doubling from the nine edges of three residues gives
-144).
+The 1 in the second line is a `*` or `+`: hardness is stated for high powers
+of the walk (`HardC`), and a high power of a walk that stays at `i` is only
+covered by an expression with a starred part looping at `i` (`star_needed`).
+`hv` in `Levels.lean` is this recurrence, and the kernel evaluates it to 305
+for the seven residues. For comparison: without the operator it gives 241;
+unweighted, with every edge counted once, 3 · 2^6 - 2 = 190; plain doubling
+from the nine edges of three residues 144.
 
-What the 241 counts is the weight of the atoms only. Not yet used: operator
-characters (each innermost star needs its `*`, which should add 64), and a
-computed base case for three residues (the search of the previous section
-found 13 where the recurrence gives 10 to 15 depending on the weights; that
-search was restricted to expressions that stay inside the three residues and
-would have to be rerun with one outside residue before it can be used).
+What the 305 counts is the atoms and one operator per innermost star. Not yet
+used: parentheses and `|` (the two-residue expression `(a|bc*d)*` has 9
+characters where the recurrence counts 6, and that gap is doubled five times),
+and a computed base case for three residues (the search of the previous
+section found 13 atoms where the unweighted recurrence gives 10; that search
+was restricted to expressions that stay inside the three residues and would
+have to be rerun with one outside residue before it can be used).
