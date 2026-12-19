@@ -289,3 +289,35 @@ that the pattern string is at least as long as the bound.
 
 This rectangle induction is the vehicle for any stronger bound: a better
 counting argument only has to be stated as an invariant of rectangles.
+
+## Skeletons: where the count of 16 comes from
+
+Setting as in the capacity section (`W(i,T,j)`, atoms restricted).  Call a star
+of `E` *top-level* if it is not inside another star, and read `E` as a
+star-free expression (the *skeleton*) over two kinds of tokens: leaves outside
+all stars, and top-level stars.
+
+**Lemma (proved).**  Every vertex of `T` is the base point of a top-level star.
+*Proof.*  Let `B` be the set of base points of top-level stars.  A walk that
+avoids `B` cannot use a non-empty iteration of a top-level star (an iteration
+is at its base point), so it is spelt by leaf tokens only; the skeleton is
+star-free, so it spells walks of bounded length.  If some `c` in `T` were not
+in `B`, the walks `i c c ... c j` would be unboundedly long walks avoiding `B`.
+
+**Lemma (proved).**  Leaves on edges touching `i` or `j` lie outside all stars.
+A leaf on an edge `x -> c` or `c -> x` that is matched in a walk visiting `c`
+only once lies outside all stars with base `c`.
+
+For `T = {a, b}` these two lemmas already force the shape of the optimum by
+hand: long alternating walks `i (a b)^m j` force a top-level star, say with
+base `a`, whose body spells `a b^k a` for all `k`, hence contains a nested star
+with base `b` (4 positions); the first lemma forces a top-level star with base
+`b` as well; `i b a b j` then needs a second one after the `a`-star; the nine
+leaves `ia ib aj bj ij ab ba` (+ a duplicated `ib`, `bj` or a duplicated
+`a`-star) complete the count of 16.  The general problem therefore splits into
+a star-free covering problem for the skeleton (of the same nature as the
+simple-path problem above) and the same problem again for star bodies.  What
+is missing for an induction is control over *which* loops a star body spells:
+bodies need not spell all first-return loops at their base (`(11|12 21)*`
+omits `1 2 2 1`), and a star with base `c'` nested inside a star with base `c`
+may run through `c` again.
