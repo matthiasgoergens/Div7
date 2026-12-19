@@ -412,3 +412,39 @@ sub-digraph H, the constraint that the positions on letters of H number at
 least N(H). With all 35 triangles of K7 (N = 16 on 9 letters) the linear
 programme only yields about 65 positions, because the weight can sit on the
 loops.
+
+## Three further directions (December 2026)
+
+**Annealing for a shorter expression.** `anneal/` (Rust) runs simulated
+annealing over typed expression trees for "all walks from i to j through t
+intermediate vertices". Types are pushed down from the root, so every tree is
+sound and only completeness is tested (walks up to a length bound for the
+energy, an exact subset construction on the Glushkov automaton for hits).
+Calibration: for t = 2, from a random start it reaches 16 leaves and never 15,
+matching the proven optimum. Results for t = 3 are recorded below.
+
+**The Ehrenfeucht–Zeiger doubling would not raise the Lean bound.** Their
+induction hypothesis is about expressions that generate one rich walk, and it
+yields 2^(n-1) = 64 occurrences for n = 7. That is below the 70 already
+proved by counting (residue, digit) pairs. The stronger base case (16 for two
+intermediates) cannot be plugged in, because the inductive step only shows
+that a star body generates a rich walk, not all walks: in the "c first" form
+the base-c star bodies are single letters. So formalising it in Lean would
+not improve on 76.
+
+**Intersection and complement.** No expression shorter than 10,791 found.
+The transformations x → 3x + d generate the affine group of order 42, which
+acts 2-transitively on the residues, so there is no coarser automaton to
+intersect. Rescaling by 3^(-i) turns the run into an additive counter modulo 7
+whose increment depends on the digit and on i mod 6; counting it needs either
+
+* three "bit" counters [M_b ≡ m] combined over 49 value pairs (each counter is
+  linear in 7, but with position classes it costs on the order of a thousand
+  characters, far too much in total), or
+* two counters with increments {0,1,2} (weights u + 3v), 14 atoms, where each
+  atom is itself a 42-state torus whose block-level graph is again complete
+  on 7 states.
+
+Both estimates come out well above 10,791. An exact optimum for this variant
+looks harder than for plain expressions, not easier, because typedness of
+subexpressions is lost.
