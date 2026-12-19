@@ -562,3 +562,59 @@ are what state elimination suggests, about 16 and 64, the bound becomes
 16 · 2^4 = 256 or 64 · 2^3 = 512 atoms. The upper bound for comparison is
 4096 atoms, so the method cannot close the gap, but it can replace 76 by a
 number in the hundreds.
+
+## Machine-checked: 241 characters (Lean, doubling without an index lemma)
+
+`lean/Div7/Size.lean`, `Double.lean` and `Levels.lean` prove, with only the
+three standard axioms and no `native_decide`:
+
+    theorem div7_lower_241 (s : String) (h : ∀ w, GrepX s w ↔ IsDiv7 w) : 241 ≤ s.length
+
+This replaces 76 as the proved lower bound for decimal divisibility by 7. The
+upper bound is still 10,791.
+
+The argument is the doubling of the previous section, changed in three ways so
+that it fits a structural induction.
+
+**No index lemma.** A walk has to be covered to a power that depends on the
+weight `k` of the expression (`thr k = 2k`). A power that is a factor of a
+word of `F G` either lies in one side or splits into a power in `F` and one in
+`G` whose exponents add up to one less, and `thr ka + thr kb ≤ thr (ka + kb)`.
+So "covers a high power" is inherited by one operand of a concatenation or
+union, and by the body of a star unless a point between two rounds lies inside
+the power. The last case is the only one where something happens: the residue
+of the star then lies on the walk.
+
+**The invariant.** For a set `C` of residues let `w_l` (for `l ∈ C`) be a closed
+walk inside `C` without `l` that is hard to cover. For every typed expression
+`E` of weight `k`, either `E` covers no high power of any `w_l`, or there are a
+residue `j ∈ C`, a residue `l0 ≠ j` and an expression `E'` (namely `E` with
+one starred part `s`, looping at `j` and covering `w_l0`, replaced by the empty
+word) such that every walk that avoids `j` and that `E` covers is covered by
+`E'`, unless it lies inside one round of `s`; and high powers of `w_j` do not
+lie inside one round of `s`. The invariant is created at the innermost star
+whose body covers no high power, and is carried outwards through every
+operator (`Rel.cat`, `Rel.alt`, `Rel.star` in `Double.lean`). At the root, `E`
+covers a high power of `w_j`, so `E'` does, and `E'` and `s` are disjoint.
+
+**More than doubling.** Weights are counted relative to a set of edges
+(`SzP P E a k`: the atoms of `E` that read an edge in `P` weigh at most `k`; a
+bracket with two or more digits weighs 2). The part `s` is counted on the
+edges inside `C` without `l0`, the rest `E'` on the edges inside `C` without
+`j`, and the digits that lead from `l0` to `j` or back are in neither set, so
+they come on top:
+
+    f(C) ≥ min over l0 ≠ j in C of  f(C - l0) + f(C - j) + #digits(l0 → j) + #digits(j → l0)
+    f({i}) = number of digits that loop at i   (1 or 2)
+
+`hv` in `Levels.lean` is this recurrence, and the kernel evaluates it to 241
+for the seven residues (unweighted, with every edge counted once, it gives
+3 · 2^6 - 2 = 190; plain doubling from the nine edges of three residues gives
+144).
+
+What the 241 counts is the weight of the atoms only. Not yet used: operator
+characters (each innermost star needs its `*`, which should add 64), and a
+computed base case for three residues (the search of the previous section
+found 13 where the recurrence gives 10 to 15 depending on the weights; that
+search was restricted to expressions that stay inside the three residues and
+would have to be rerun with one outside residue before it can be used).
