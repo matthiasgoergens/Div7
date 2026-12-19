@@ -45,15 +45,29 @@ struct P {
     digit: Vec<[M; 2]>,             // per state i: mask of factor (i, d) at its type
     // [ty][k]: for g in (i,k): list of (h in (k,j), f in (i,j))
     splits: Vec<Vec<Vec<Vec<(u8, u8)>>>>,
+    // splits of a tracked factor into parts that are not both tracked; an
+    // untracked part counts as spelled by everything
+    xonly: Vec<Vec<Vec<M>>>,        // [ty][k][g]: factors got from g alone
+    yonly: Vec<Vec<Vec<(u8, u8)>>>, // [ty][k]: (h, f): f got from h alone
+    always: Vec<Vec<M>>,            // [ty][k]: factors got from nothing
 }
 
+// the concatenation of x at (i,k) and y at (k,j), ty = (i,j)
 #[inline]
-fn cat(tab: &[Vec<(u8, u8)>], x: M, y: M) -> M {
-    let mut r: M = 0;
+fn catg(p: &P, ty: usize, k: usize, x: M, y: M) -> M {
+    let mut r: M = p.always[ty][k];
+    for &(h, f) in &p.yonly[ty][k] {
+        if y >> h & 1 == 1 {
+            r |= 1 << f;
+        }
+    }
+    let tab = &p.splits[ty][k];
+    let xo = &p.xonly[ty][k];
     let mut xx = x;
     while xx != 0 {
         let g = xx.trailing_zeros() as usize;
         xx &= xx - 1;
+        r |= xo[g];
         for &(h, f) in &tab[g] {
             if y >> h & 1 == 1 {
                 r |= 1 << f;
@@ -135,14 +149,21 @@ fn cat_job(p: &P, all: &All, st: &TypeState, l: usize, ty: usize, a: usize, k: u
         return (out, dead);
     }
     let tab = &p.splits[ty][k];
+    let xo = &p.xonly[ty][k];
     let mut local: MSet = MSet::default();
     let mut cache = vec![!0 as M; CACHE];
     // per y: rows[g] = factors reachable from g
     let ng = tab.len();
     let mut rows = vec![0 as M; ng];
     for (yi, &y) in ys.masks.iter().enumerate() {
+        let mut base: M = p.always[ty][k];
+        for &(h, f) in &p.yonly[ty][k] {
+            if y >> h & 1 == 1 {
+                base |= 1 << f;
+            }
+        }
         for g in 0..ng {
-            let mut r: M = 0;
+            let mut r: M = xo[g];
             for &(h, f) in &tab[g] {
                 if y >> h & 1 == 1 {
                     r |= 1 << f;
@@ -151,7 +172,7 @@ fn cat_job(p: &P, all: &All, st: &TypeState, l: usize, ty: usize, a: usize, k: u
             rows[g] = r;
         }
         for (xi, &x) in xs.masks.iter().enumerate() {
-            let mut r: M = 0;
+            let mut r: M = base;
             let mut xx = x;
             while xx != 0 {
                 let g = xx.trailing_zeros() as usize;
@@ -212,9 +233,6 @@ fn work(p: &P, all: &All, st: &mut TypeState, l: usize, ty: usize, cats: Vec<(M,
     let n = p.n;
     let (i, j) = (ty / n, ty % n);
     let mut cur: [Bucket; 3] = Default::default();
-    if p.nf[ty] == 0 {
-        return cur;
-    }
     let mut atoms: Vec<(M, Prov)> = vec![];
     if l == 1 {
         for d in 0..2 {
@@ -227,7 +245,7 @@ fn work(p: &P, all: &All, st: &mut TypeState, l: usize, ty: usize, cats: Vec<(M,
         atoms.push((p.eps[ty], Prov::Eps));
     }
     if p.inject[ty] == l {
-        atoms.push(((!0 as M) >> (128 - p.nf[ty]), Prov::Full));
+        atoms.push((if p.nf[ty] == 0 { 0 } else { (!0 as M) >> (128 - p.nf[ty]) }, Prov::Full));
     }
     if l >= 3 {
         let b = &all[l - 2][ANY][ty];
@@ -237,12 +255,11 @@ fn work(p: &P, all: &All, st: &mut TypeState, l: usize, ty: usize, cats: Vec<(M,
     }
     if l >= 2 && i == j {
         let b = &all[l - 1][ATOM][ty];
-        let tab = &p.splits[ty][i];
         for k in 0..b.masks.len() {
             let x = b.masks[k];
             let mut s = p.eps[ty];
             loop {
-                let s2 = s | cat(tab, s, x);
+                let s2 = s | catg(p, ty, i, s, x);
                 if s2 == s {
                     break;
                 }
@@ -327,30 +344,47 @@ fn main() {
     let n: usize = args[1].parse().unwrap();
     let maxcost: usize = args[2].parse().unwrap();
     let threads: usize = args[3].parse().unwrap();
-    let tests: Vec<Vec<u8>> = std::fs::read_to_string(&args[4])
-        .unwrap()
-        .lines()
-        .filter(|s| !s.is_empty())
-        .map(|s| s.bytes().map(|c| c - b'0').collect())
-        .collect();
-    // typed factors
-    let mut count = vec![0usize; n * n];
-    let mut by_start: Vec<HashMap<Vec<u8>, (usize, usize)>> = vec![HashMap::new(); n]; // (i,u) -> (ty, local)
-    for t in &tests {
-        let mut st = vec![0usize; t.len() + 1];
-        for (k, d) in t.iter().enumerate() {
-            st[k + 1] = (2 * st[k] + *d as usize) % n;
+    // lines `T i bits` (bits may be `e` for the empty word) name the tracked
+    // factors; all other lines are test words.  Without `T` lines every factor
+    // of every test word is tracked.
+    let text = std::fs::read_to_string(&args[4]).unwrap();
+    let mut tests: Vec<Vec<u8>> = vec![];
+    let mut tracked: Vec<(usize, Vec<u8>)> = vec![];
+    let mut explicit = false;
+    for line in text.lines() {
+        let v: Vec<&str> = line.split_whitespace().collect();
+        if v.is_empty() {
+            continue;
         }
-        assert!(st[t.len()] == 0, "test word not divisible");
-        for a in 0..=t.len() {
-            for b in a..=t.len() {
-                let u = t[a..b].to_vec();
-                let ty = st[a] * n + st[b];
-                if !by_start[st[a]].contains_key(&u) {
-                    by_start[st[a]].insert(u, (ty, count[ty]));
-                    count[ty] += 1;
+        if v[0] == "T" {
+            explicit = true;
+            let u: Vec<u8> = if v[2] == "e" { vec![] } else { v[2].bytes().map(|c| c - b'0').collect() };
+            tracked.push((v[1].parse().unwrap(), u));
+        } else {
+            tests.push(v[0].bytes().map(|c| c - b'0').collect());
+        }
+    }
+    let run = |i: usize, u: &[u8]| -> usize { u.iter().fold(i, |s, d| (2 * s + *d as usize) % n) };
+    for t in &tests {
+        assert!(run(0, t) == 0, "test word not divisible");
+    }
+    if !explicit {
+        for t in &tests {
+            for a in 0..=t.len() {
+                for b in a..=t.len() {
+                    tracked.push((run(0, &t[..a]), t[a..b].to_vec()));
                 }
             }
+        }
+    }
+    // tracked typed factors
+    let mut count = vec![0usize; n * n];
+    let mut by_start: Vec<HashMap<Vec<u8>, (usize, usize)>> = vec![HashMap::new(); n]; // (i,u) -> (ty, local)
+    for (i, u) in &tracked {
+        let ty = i * n + run(*i, u);
+        if !by_start[*i].contains_key(u) {
+            by_start[*i].insert(u.clone(), (ty, count[ty]));
+            count[ty] += 1;
         }
     }
     let maxf = *count.iter().max().unwrap();
@@ -358,13 +392,21 @@ fn main() {
     let mut splits: Vec<Vec<Vec<Vec<(u8, u8)>>>> = (0..n * n)
         .map(|ty| (0..n).map(|k| vec![Vec::new(); count[(ty / n) * n + k]]).collect())
         .collect();
+    let mut xonly: Vec<Vec<Vec<M>>> = (0..n * n).map(|ty| (0..n).map(|k| vec![0; count[(ty / n) * n + k]]).collect()).collect();
+    let mut yonly: Vec<Vec<Vec<(u8, u8)>>> = vec![vec![Vec::new(); n]; n * n];
+    let mut always: Vec<Vec<M>> = vec![vec![0; n]; n * n];
     for i in 0..n {
         for (u, &(ty, f)) in &by_start[i] {
             let mut s = i;
             for cut in 0..=u.len() {
-                let g = by_start[i][&u[..cut].to_vec()].1;
-                let h = by_start[s][&u[cut..].to_vec()].1;
-                splits[ty][s][g].push((h as u8, f as u8));
+                let g = by_start[i].get(&u[..cut]).map(|x| x.1);
+                let h = by_start[s].get(&u[cut..]).map(|x| x.1);
+                match (g, h) {
+                    (Some(g), Some(h)) => splits[ty][s][g].push((h as u8, f as u8)),
+                    (Some(g), None) => xonly[ty][s][g] |= 1 << f,
+                    (None, Some(h)) => yonly[ty][s].push((h as u8, f as u8)),
+                    (None, None) => always[ty][s] |= 1 << f,
+                }
                 if cut < u.len() {
                     s = (2 * s + u[cut] as usize) % n;
                 }
@@ -392,7 +434,7 @@ fn main() {
             inject[v[0] * n + v[1]] = v[2];
         }
     }
-    let p = P { n, nf: count, inject, eps, digit, splits };
+    let p = P { n, nf: count, inject, eps, digit, splits, xonly, yonly, always };
     let empty: [Vec<Bucket>; 3] = [vec![Bucket::default(); n * n], vec![Bucket::default(); n * n], vec![Bucket::default(); n * n]];
     let mut all: All = vec![empty.clone()];
     let states: Vec<std::sync::RwLock<TypeState>> = (0..n * n).map(|_| std::sync::RwLock::new(TypeState::default())).collect();
@@ -401,7 +443,7 @@ fn main() {
         // phase 1: candidate masks, in parallel over jobs (type, kind, a, k)
         let mut jobs: Vec<(usize, usize, usize, usize)> = vec![];
         for ty in 0..n * n {
-            if p.nf[ty] == 0 || (p.inject[ty] != 0 && l >= p.inject[ty]) {
+            if p.inject[ty] != 0 && l >= p.inject[ty] {
                 continue;
             }
             for a in 1..l {
