@@ -584,7 +584,7 @@ def inC (C : List Nat) (q t : Nat) : Prop := q ∈ C ∧ t ∈ C
 def R (l0 j q t : Nat) : Prop := (q = l0 ∧ t = j) ∨ (q = j ∧ t = l0)
 
 /-- `SzP P V E a k`: started in `a`, the atoms of `E` that read an edge in `P`,
-together with the `*` and `+` of the starred parts that loop at a residue in
+together with the `*`, `+`, `|` and `?` of the parts that start at a residue in
 `V`, have total weight at most `k`. -/
 inductive SzP (P : Nat → Nat → Prop) (V : Nat → Prop) : Re → Nat → Nat → Prop
   | emp {E : Re} {a : Nat} : (∀ w, ¬ Matches E w) → SzP P V E a 0
@@ -593,7 +593,9 @@ inductive SzP (P : Nat → Nat → Prop) (V : Nat → Prop) : Re → Nat → Nat
   | setOut {a : Nat} (S : List Char) : (∀ c ∈ S, ¬ P a (rs a [c])) → SzP P V (.set S) a 0
   | cat {F G : Re} {a m ka kb : Nat} : SzP P V F a ka → Typed F a m → SzP P V G m kb →
       SzP P V (.cat F G) a (ka + kb)
-  | alt {F G : Re} {a ka kb : Nat} : SzP P V F a ka → SzP P V G a kb →
+  | altIn {F G : Re} {a ka kb : Nat} : SzP P V F a ka → SzP P V G a kb →
+      SzP P V (.alt F G) a (ka + kb + 1)
+  | altOut {F G : Re} {a ka kb : Nat} : ¬ V a → SzP P V F a ka → SzP P V G a kb →
       SzP P V (.alt F G) a (ka + kb)
   | starIn {F : Re} {a k : Nat} : SzP P V F a k → SzP P V (.star F) a (k + 1)
   | starOut {F : Re} {a k : Nat} : ¬ V a → SzP P V F a k → SzP P V (.star F) a k
@@ -628,7 +630,7 @@ theorem szp_of_sz {P : Nat → Nat → Prop} {V : Nat → Prop} : ∀ {E : Re} {
       exact hFn ⟨u, hu⟩
   | @alt F G ka kb _ _ ihF ihG =>
     intro a b ha ht
-    exact .alt (ihF a b ha (fun w hw => ht w (.altL hw))) (ihG a b ha (fun w hw => ht w (.altR hw)))
+    exact .altIn (ihF a b ha (fun w hw => ht w (.altL hw))) (ihG a b ha (fun w hw => ht w (.altR hw)))
   | @star F k _ ihF =>
     intro a b ha ht
     obtain ⟨rfl, hF⟩ := typed_star ha ht
@@ -777,12 +779,22 @@ theorem szp_pairs {P : Nat → Nat → Prop} {V : Nat → Prop} : ∀ {E : Re} {
         obtain ⟨⟨x, y, hm, _⟩, _⟩ := hL p (by simp)
         obtain ⟨u, v, _, hu, _⟩ := matches_cat_iff.mp hm
         exact absurd ⟨u, hu⟩ hFn
-  | @alt F G a ka kb _ _ ihF ihG =>
+  | @altIn F G a ka kb _ _ ihF ihG =>
     intro b ha ht L hnd hL
-    refine split_count (fun p => PairUse F a p ∧ P p.1 (rs p.1 [p.2]))
+    refine Nat.le_succ_of_le (split_count (fun p => PairUse F a p ∧ P p.1 (rs p.1 [p.2]))
       (fun p => PairUse G a p ∧ P p.1 (rs p.1 [p.2])) ka kb
       (fun G' hG' hA => ihF b ha (fun w hw => ht w (.altL hw)) G' hG' hA)
-      (fun G' hG' hB => ihG b ha (fun w hw => ht w (.altR hw)) G' hG' hB) L hnd (fun p hp => ?_)
+      (fun G' hG' hB => ihG b ha (fun w hw => ht w (.altR hw)) G' hG' hB) L hnd (fun p hp => ?_))
+    obtain ⟨⟨x, y, hm, hx⟩, hP⟩ := hL p hp
+    rcases matches_alt_iff.mp hm with hm | hm
+    · exact .inl ⟨⟨x, y, hm, hx⟩, hP⟩
+    · exact .inr ⟨⟨x, y, hm, hx⟩, hP⟩
+  | @altOut F G a ka kb _ _ _ ihF ihG =>
+    intro b ha ht L hnd hL
+    refine id (split_count (fun p => PairUse F a p ∧ P p.1 (rs p.1 [p.2]))
+      (fun p => PairUse G a p ∧ P p.1 (rs p.1 [p.2])) ka kb
+      (fun G' hG' hA => ihF b ha (fun w hw => ht w (.altL hw)) G' hG' hA)
+      (fun G' hG' hB => ihG b ha (fun w hw => ht w (.altR hw)) G' hG' hB) L hnd (fun p hp => ?_))
     obtain ⟨⟨x, y, hm, hx⟩, hP⟩ := hL p hp
     rcases matches_alt_iff.mp hm with hm | hm
     · exact .inl ⟨⟨x, y, hm, hx⟩, hP⟩
@@ -874,11 +886,20 @@ theorem szp_split {P P1 P2 : Nat → Nat → Prop} {V V1 V2 : Nat → Prop}
         obtain ⟨u, v, _, hu, _⟩ := matches_cat_iff.mp hw
         exact hFn ⟨u, hu⟩
       exact ⟨0, 0, by omega, .emp hE, .emp hE⟩
-  | @alt F G a ka kb _ _ ihF ihG =>
+  | @altIn F G a ka kb _ _ ihF ihG =>
     intro b ha ht
     obtain ⟨a1, a2, ha12, hs1, hs2⟩ := ihF b ha (fun w hw => ht w (.altL hw))
     obtain ⟨b1, b2, hb12, ht1, ht2⟩ := ihG b ha (fun w hw => ht w (.altR hw))
-    exact ⟨a1 + b1, a2 + b2, by omega, .alt hs1 ht1, .alt hs2 ht2⟩
+    by_cases hv : V1 a
+    · exact ⟨a1 + b1 + 1, a2 + b2, by omega, .altIn hs1 ht1,
+        .altOut (fun h => hvdis a hv h) hs2 ht2⟩
+    · exact ⟨a1 + b1, a2 + b2 + 1, by omega, .altOut hv hs1 ht1, .altIn hs2 ht2⟩
+  | @altOut F G a ka kb hnv _ _ ihF ihG =>
+    intro b ha ht
+    obtain ⟨a1, a2, ha12, hs1, hs2⟩ := ihF b ha (fun w hw => ht w (.altL hw))
+    obtain ⟨b1, b2, hb12, ht1, ht2⟩ := ihG b ha (fun w hw => ht w (.altR hw))
+    exact ⟨a1 + b1, a2 + b2, by omega, .altOut (fun h => hnv (hv1 a h)) hs1 ht1,
+      .altOut (fun h => hnv (hv2 a h)) hs2 ht2⟩
   | @starIn F a k _ ihF =>
     intro b ha ht
     obtain ⟨rfl, hF⟩ := typed_star ha ht
@@ -932,7 +953,8 @@ theorem szp_noV {P : Nat → Nat → Prop} {V : Nat → Prop} : ∀ {E : Re} {a 
   | setIn S hd => exact .setIn S hd
   | setOut S hout => exact .setOut S hout
   | cat _ hF _ ihF ihG => exact .cat ihF hF ihG
-  | alt _ _ ihF ihG => exact .alt ihF ihG
+  | altIn _ _ ihF ihG => exact .altIn ihF ihG
+  | altOut _ _ _ ihF ihG => exact .altOut (fun h => h) ihF ihG
   | starIn _ ihF => exact .starIn ihF
   | starOut _ _ ihF => exact .starOut (fun h => h) ihF
   | plusIn _ ihF => exact .plusIn ihF
@@ -987,7 +1009,7 @@ theorem use_star {U : Nat × Char → Prop} {F F' : Re} {a : Nat} (ha : a < 7) (
 /-- Every typed expression that covers a high power of `w` from `i` has weight at least `f`
 on the edges and residues inside `C`. -/
 def HardC (C : List Nat) (f i : Nat) (w : List Char) : Prop :=
-  ∀ (E : Re) (k a b : Nat), SzP (inC C) (fun v => v ∈ C) E a k → a < 7 → Typed E a b →
+  ∀ (E : Re) (k a b : Nat), SzP (inC C) (fun _ => True) E a k → a < 7 → Typed E a b →
     Cov E a i (pw w (thr k)) → f ≤ k
 
 structure GoodC (C : List Nat) (f l i : Nat) (w : List Char) : Prop where
@@ -1025,7 +1047,7 @@ def Big (E : Re) (a k l : Nat) : Prop := Cov E a (an l) (pw (wk l) (thr k))
 def DInv (E : Re) (k a b : Nat) : Prop :=
   (∀ l ∈ C, ¬ Big an wk E a k l) ∨
   ∃ (j l0 : Nat) (E' : Re) (D : Nat → List Char → Prop) (U : Nat × Char → Prop) (k1 k2 : Nat),
-    j ∈ C ∧ l0 ∈ C ∧ l0 ≠ j ∧ k1 + k2 ≤ k ∧ SzP (inC C) (fun v => v ∈ C) E' a k1 ∧
+    j ∈ C ∧ l0 ∈ C ∧ l0 ≠ j ∧ k1 + k2 ≤ k ∧ SzP (inC C) (fun _ => True) E' a k1 ∧
     Rel D E E' a b j ∧
     UseRel U E E' a ∧
     (∀ L : List (Nat × Char), L.Nodup → (∀ p ∈ L, U p ∧ R l0 j p.1 (rs p.1 [p.2])) →
@@ -1171,7 +1193,7 @@ theorem cov_cat_right0 {F G : Re} {a m i : Nat} {u : List Char} (hi : i < 7)
 /-- A star (or plus) none of whose rounds covers a high power, but which covers one itself. -/
 theorem create {F E : Re} {k a : Nat} (hnd : C.Nodup)
     (hyp : ∀ l ∈ C, GoodC C (fv l) l (an l) (wk l))
-    (hsub : ∀ w, Matches E w → Matches (.star F) w) (hk : SzP (inC C) (fun v => v ∈ C) E a k)
+    (hsub : ∀ w, Matches E w → Matches (.star F) w) (hk : SzP (inC C) (fun _ => True) E a k)
     (ha : a < 7)
     (hF : Typed F a a) (hnone : ∀ l ∈ C, ¬ Big an wk F a k l)
     {l0 : Nat} (hl0 : l0 ∈ C) (hbig : Big an wk E a k l0) : DInv C fv an wk E k a a := by
@@ -1202,8 +1224,8 @@ theorem create {F E : Re} {k a : Nat} (hnd : C.Nodup)
         rcases h2 with ⟨rfl, _⟩ | ⟨_, rfl⟩
         · exact hq rfl
         · exact ht rfl)
-      (V1 := fun v => v ∈ C.erase l0) (V2 := fun _ => False)
-      (fun v h => List.mem_of_mem_erase h) (fun v h => h.elim) (fun v _ h => h)
+      (V1 := fun _ => True) (V2 := fun _ => False)
+      (fun _ h => h) (fun v h => h.elim) (fun v _ h => h)
       hk a ha hE
     have h1 := g0.hard E k1 a a hs1 ha hE (cov_pw_le hbig (thr_mono (by omega)))
     have h2 := szp_pairs hs2 a ha hE L hLnd hL
@@ -1230,11 +1252,40 @@ theorem create {F E : Re} {k a : Nat} (hnd : C.Nodup)
   · intro M hM hd
     exact hnone a haC.1 (cov_pw_le hd hM)
 
+/-- The invariant passes from the branches of a union to the union. -/
+theorem inv_alt {F G : Re} {a b ka kb d : Nat}
+    (mk : ∀ (X Y : Re) (kx ky : Nat), SzP (inC C) (fun _ => True) X a kx →
+      SzP (inC C) (fun _ => True) Y a ky → SzP (inC C) (fun _ => True) (.alt X Y) a (kx + ky + d))
+    (hsF : SzP (inC C) (fun _ => True) F a ka) (hsG : SzP (inC C) (fun _ => True) G a kb)
+    (ihF : DInv C fv an wk F ka a b) (ihG : DInv C fv an wk G kb a b)
+    (ha : a < 7) (ht : Typed (.alt F G) a b) : DInv C fv an wk (.alt F G) (ka + kb + d) a b := by
+  have hF : Typed F a b := fun w hw => ht w (.altL hw)
+  have hG : Typed G a b := fun w hw => ht w (.altR hw)
+  have cov : ∀ l ∈ C, Big an wk (.alt F G) a (ka + kb + d) l →
+      Big an wk F a ka l ∨ Big an wk G a kb l := by
+    intro l hl hb
+    obtain ⟨p, q, hm, hp⟩ := hb
+    rcases matches_alt_iff.mp hm with hm | hm
+    · exact .inl (big_mono ⟨p, q, hm, hp⟩ (by omega))
+    · exact .inr (big_mono ⟨p, q, hm, hp⟩ (by omega))
+  rcases ihF with h1 | ⟨j, l0, F', D, U, k1, k2, hj, hl0, hne, hsum, hs, hr, hu, hpart, hd⟩
+  · rcases ihG with h2 | ⟨j, l0, G', D, U, k1, k2, hj, hl0, hne, hsum, hs, hr, hu, hpart, hd⟩
+    · refine .inl (fun l hl hb => ?_)
+      rcases cov l hl hb with hb | hb
+      · exact h1 l hl hb
+      · exact h2 l hl hb
+    · exact .inr ⟨j, l0, .alt F G', D, U, ka + k1 + d, k2, hj, hl0, hne, by omega,
+        mk F G' ka k1 hsF hs, Rel.alt (Rel.refl hF) hr, use_alt use_refl hu, hpart,
+        fun M hM => hd M (Nat.le_trans (thr_mono (by omega)) hM)⟩
+  · exact .inr ⟨j, l0, .alt F' G, D, U, k1 + kb + d, k2, hj, hl0, hne, by omega,
+      mk F' G k1 kb hs hsG, Rel.alt hr (Rel.refl hG), use_alt hu use_refl, hpart,
+      fun M hM => hd M (Nat.le_trans (thr_mono (by omega)) hM)⟩
+
 /-- The invariant passes from the body of a star to the star. -/
 theorem inv_star (hnd : C.Nodup) (hyp : ∀ l ∈ C, GoodC C (fv l) l (an l) (wk l))
-    {F : Re} {a k d : Nat} (hsE : SzP (inC C) (fun v => v ∈ C) (.star F) a (k + d))
-    (mk : ∀ F' k1, SzP (inC C) (fun v => v ∈ C) F' a k1 →
-      SzP (inC C) (fun v => v ∈ C) (.star F') a (k1 + d))
+    {F : Re} {a k d : Nat} (hsE : SzP (inC C) (fun _ => True) (.star F) a (k + d))
+    (mk : ∀ F' k1, SzP (inC C) (fun _ => True) F' a k1 →
+      SzP (inC C) (fun _ => True) (.star F') a (k1 + d))
     (ha : a < 7) (hF : Typed F a a) (ih : DInv C fv an wk F k a a) :
     DInv C fv an wk (.star F) (k + d) a a := by
   rcases ih with h1 | ⟨j, l0, F', D, U, k1, k2, hj, hl0, hne, hsum, hs, hr, hu, hpart, hd⟩
@@ -1251,9 +1302,9 @@ theorem inv_star (hnd : C.Nodup) (hyp : ∀ l ∈ C, GoodC C (fv l) l (an l) (wk
 
 /-- The same for `F+`. -/
 theorem inv_plus (hnd : C.Nodup) (hyp : ∀ l ∈ C, GoodC C (fv l) l (an l) (wk l))
-    {F : Re} {a k d : Nat} (hsE : SzP (inC C) (fun v => v ∈ C) (.cat F (.star F)) a (k + d))
-    (mk : ∀ F' k1, SzP (inC C) (fun v => v ∈ C) F' a k1 →
-      SzP (inC C) (fun v => v ∈ C) (.cat F' (.star F')) a (k1 + d))
+    {F : Re} {a k d : Nat} (hsE : SzP (inC C) (fun _ => True) (.cat F (.star F)) a (k + d))
+    (mk : ∀ F' k1, SzP (inC C) (fun _ => True) F' a k1 →
+      SzP (inC C) (fun _ => True) (.cat F' (.star F')) a (k1 + d))
     (ha : a < 7) (hF : Typed F a a) (ih : DInv C fv an wk F k a a) :
     DInv C fv an wk (.cat F (.star F)) (k + d) a a := by
   rcases ih with h1 | ⟨j, l0, F', D, U, k1, k2, hj, hl0, hne, hsum, hs, hr, hu, hpart, hd⟩
@@ -1273,7 +1324,7 @@ theorem inv_plus (hnd : C.Nodup) (hyp : ∀ l ∈ C, GoodC C (fv l) l (an l) (wk
       fun M hM => hd M (Nat.le_trans (thr_mono (by omega)) hM)⟩
 
 theorem inv_all (hnd : C.Nodup) (hyp : ∀ l ∈ C, GoodC C (fv l) l (an l) (wk l)) :
-    ∀ {E : Re} {a k : Nat}, SzP (inC C) (fun v => v ∈ C) E a k → ∀ b, a < 7 → Typed E a b →
+    ∀ {E : Re} {a k : Nat}, SzP (inC C) (fun _ => True) E a k → ∀ b, a < 7 → Typed E a b →
       DInv C fv an wk E k a b := by
   intro E a k h
   induction h with
@@ -1346,29 +1397,13 @@ theorem inv_all (hnd : C.Nodup) (hyp : ∀ l ∈ C, GoodC C (fv l) l (an l) (wk 
       obtain ⟨p, q, hm, _⟩ := hb
       obtain ⟨x, y, _, hx, _⟩ := matches_cat_iff.mp hm
       exact hFn ⟨x, hx⟩
-  | @alt F G a ka kb hsF hsG ihF ihG =>
+  | @altIn F G a ka kb hsF hsG ihF ihG =>
     intro b ha ht
-    have hF : Typed F a b := fun w hw => ht w (.altL hw)
-    have hG : Typed G a b := fun w hw => ht w (.altR hw)
-    have cov : ∀ l ∈ C, Big an wk (.alt F G) a (ka + kb) l →
-        Big an wk F a ka l ∨ Big an wk G a kb l := by
-      intro l hl hb
-      obtain ⟨p, q, hm, hp⟩ := hb
-      rcases matches_alt_iff.mp hm with hm | hm
-      · exact .inl (big_mono ⟨p, q, hm, hp⟩ (by omega))
-      · exact .inr (big_mono ⟨p, q, hm, hp⟩ (by omega))
-    rcases ihF b ha hF with h1 | ⟨j, l0, F', D, U, k1, k2, hj, hl0, hne, hsum, hs, hr, hu, hpart, hd⟩
-    · rcases ihG b ha hG with h2 | ⟨j, l0, G', D, U, k1, k2, hj, hl0, hne, hsum, hs, hr, hu, hpart, hd⟩
-      · refine .inl (fun l hl hb => ?_)
-        rcases cov l hl hb with hb | hb
-        · exact h1 l hl hb
-        · exact h2 l hl hb
-      · exact .inr ⟨j, l0, .alt F G', D, U, ka + k1, k2, hj, hl0, hne, by omega,
-          .alt hsF hs, Rel.alt (Rel.refl hF) hr, use_alt use_refl hu, hpart,
-          fun M hM => hd M (Nat.le_trans (thr_mono (by omega)) hM)⟩
-    · exact .inr ⟨j, l0, .alt F' G, D, U, k1 + kb, k2, hj, hl0, hne, by omega,
-        .alt hs hsG, Rel.alt hr (Rel.refl hG), use_alt hu use_refl, hpart,
-        fun M hM => hd M (Nat.le_trans (thr_mono (by omega)) hM)⟩
+    exact inv_alt (d := 1) (fun _ _ _ _ h1 h2 => .altIn h1 h2) hsF hsG
+      (ihF b ha (fun w hw => ht w (.altL hw))) (ihG b ha (fun w hw => ht w (.altR hw))) ha ht
+  | @altOut F G a ka kb hnv hsF hsG ihF ihG =>
+    intro b ha ht
+    exact absurd trivial hnv
   | @starIn F a k hsF ihF =>
     intro b ha ht
     obtain ⟨rfl, hF⟩ := typed_star ha ht
@@ -1406,7 +1441,7 @@ residues they leave out. -/
 theorem main_step (hnd : C.Nodup) (h7 : ∀ c ∈ C, c < 7)
     (hyp : ∀ l ∈ C, GoodC C (fv l) l (an l) (wk l)) (hC : C ≠ []) {Fb : Nat}
     (hFb : ∀ l0 ∈ C, ∀ j ∈ C, l0 ≠ j → Fb ≤ fv l0 + fv j + (rpairs l0 j).length)
-    {E : Re} {k a b : Nat} (hs : SzP (inC C) (fun v => v ∈ C) E a k) (ha : a < 7)
+    {E : Re} {k a b : Nat} (hs : SzP (inC C) (fun _ => True) E a k) (ha : a < 7)
     (ht : Typed E a b)
     (hbig : ∀ l ∈ C, Big an wk E a k l)
     (huse : ∀ l0 ∈ C, ∀ j ∈ C, ∀ p ∈ rpairs l0 j, PairUse E a p) : Fb ≤ k := by
@@ -1436,8 +1471,8 @@ theorem main_step (hnd : C.Nodup) (h7 : ∀ c ∈ C, c < 7)
           rcases h2 with ⟨_, rfl⟩ | ⟨rfl, _⟩
           · exact ht rfl
           · exact hq rfl)
-        (V1 := fun v => v ∈ C.erase j) (V2 := fun _ => False)
-        (fun v h => List.mem_of_mem_erase h) (fun v h => h.elim) (fun v _ h => h)
+        (V1 := fun _ => True) (V2 := fun _ => False)
+        (fun _ h => h) (fun v h => h.elim) (fun v _ h => h)
         hs' b ha hr.ty
       have h1 := gj.hard E' k1a a b hsa ha hr.ty
         (cov_pw_le ⟨p', q', hm', hs2.trans hp⟩ (thr_mono (by omega)))

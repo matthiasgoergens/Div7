@@ -259,7 +259,7 @@ part that loops at `i`: without its `*` the weight is smaller. -/
 theorem star_needed {C : List Nat} {i : Nat} {w : List Char} (hi7 : i < 7) (hiC : i ∈ C)
     (hw : w ≠ []) (hcl : rs i w = i)
     (hst : ∀ M u1 u2, pw w M = u1 ++ u2 → rs i u1 = i) :
-    ∀ {E : Re} {a k : Nat}, SzP (inC C) (fun v => v ∈ C) E a k → ∀ b, a < 7 → Typed E a b →
+    ∀ {E : Re} {a k : Nat}, SzP (inC C) (fun _ => True) E a k → ∀ b, a < 7 → Typed E a b →
       ¬ Cov E a i (pw w (thr k)) ∨ ∃ k', k' + 1 ≤ k ∧ SzP (inC C) (fun _ => False) E a k' := by
   have hu : ∀ M u1 c u2, pw w M = u1 ++ c :: u2 → inC C (rs i u1) (rs (rs i u1) [c]) := by
     intro M u1 c u2 h
@@ -342,17 +342,29 @@ theorem star_needed {C : List Nat} {i : Nat} {w : List Char} (hi7 : i < 7) (hiC 
         · exact absurd hb h
         · exact .inr ⟨ka + k', by omega, .cat (szp_noV hsF) hF hs'⟩
     · exact .inl hcov
-  | @alt F G a ka kb hsF hsG ihF ihG =>
+  | @altIn F G a ka kb hsF hsG ihF ihG =>
+    intro b ha ht
+    by_cases hcov : Cov (.alt F G) a i (pw w (thr (ka + kb + 1)))
+    · obtain ⟨p, q, hm, hp⟩ := hcov
+      rcases matches_alt_iff.mp hm with hm | hm
+      · rcases ihF b ha (fun w hw => ht w (.altL hw)) with h | ⟨k', hk', hs'⟩
+        · exact absurd (cov_pw_le ⟨p, q, hm, hp⟩ (thr_mono (by omega))) h
+        · exact .inr ⟨k' + kb, by omega, .altOut (fun h => h) hs' (szp_noV hsG)⟩
+      · rcases ihG b ha (fun w hw => ht w (.altR hw)) with h | ⟨k', hk', hs'⟩
+        · exact absurd (cov_pw_le ⟨p, q, hm, hp⟩ (thr_mono (by omega))) h
+        · exact .inr ⟨ka + k', by omega, .altOut (fun h => h) (szp_noV hsF) hs'⟩
+    · exact .inl hcov
+  | @altOut F G a ka kb hnv hsF hsG ihF ihG =>
     intro b ha ht
     by_cases hcov : Cov (.alt F G) a i (pw w (thr (ka + kb)))
     · obtain ⟨p, q, hm, hp⟩ := hcov
       rcases matches_alt_iff.mp hm with hm | hm
       · rcases ihF b ha (fun w hw => ht w (.altL hw)) with h | ⟨k', hk', hs'⟩
         · exact absurd (cov_pw_le ⟨p, q, hm, hp⟩ (thr_mono (by omega))) h
-        · exact .inr ⟨k' + kb, by omega, .alt hs' (szp_noV hsG)⟩
+        · exact .inr ⟨k' + kb, by omega, .altOut (fun h => h) hs' (szp_noV hsG)⟩
       · rcases ihG b ha (fun w hw => ht w (.altR hw)) with h | ⟨k', hk', hs'⟩
         · exact absurd (cov_pw_le ⟨p, q, hm, hp⟩ (thr_mono (by omega))) h
-        · exact .inr ⟨ka + k', by omega, .alt (szp_noV hsF) hs'⟩
+        · exact .inr ⟨ka + k', by omega, .altOut (fun h => h) (szp_noV hsF) hs'⟩
     · exact .inl hcov
   | @starIn F a k hsF _ =>
     intro b _ _
@@ -366,9 +378,7 @@ theorem star_needed {C : List Nat} {i : Nat} {w : List Char} (hi7 : i < 7) (hiC 
       · rcases ihF b ha hF with h | ⟨k', hk', hs'⟩
         · exact absurd ⟨p1, q1, hm1, hs.trans hp⟩ h
         · exact .inr ⟨k', hk', .starOut (fun h => h) hs'⟩
-      · rw [rs_append, hp, hst _ u1 u2 hu12] at hs
-        rw [hs] at hiC
-        exact absurd hiC hnv
+      · exact absurd trivial hnv
     · exact .inl hcov
   | @plusIn F a k hsF _ =>
     intro b _ _
@@ -385,9 +395,7 @@ theorem star_needed {C : List Nat} {i : Nat} {w : List Char} (hi7 : i < 7) (hiC 
       · rcases ihF b ha hF with h | ⟨k', hk', hs'⟩
         · exact absurd ⟨p1, q1, hm1, hs.trans hp⟩ h
         · exact .inr ⟨k', hk', .plusOut (fun h => h) hs'⟩
-      · rw [rs_append, hp, hst _ u1 u2 hu12] at hs
-        rw [hs] at hiC
-        exact absurd hiC hnv
+      · exact absurd trivial hnv
     · exact .inl hcov
   | @mono E a k k' _ hle ih =>
     intro b ha ht

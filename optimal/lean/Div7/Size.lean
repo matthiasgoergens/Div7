@@ -4,7 +4,7 @@ import Div7.Lower
 # Size of a pattern: the number of its atoms
 
 `Sz r k`: the atoms of `r` (literal digits and bracket expressions of digits)
-and its `*` and `+` have total weight at most `k`, where a bracket with two or
+and its `*`, `+`, `|` and `?` have total weight at most `k`, where a bracket with two or
 more digits weighs 2 and `x+` counts the atoms of `x` once even though the
 parser expands it to `x x*`.  `parse_sz`: a pattern has at least as many characters as that weight.
 -/
@@ -15,7 +15,7 @@ inductive Sz : Re → Nat → Prop
   | eps : Sz .eps 0
   | set (S : List Char) : (∀ c ∈ S, c ∈ digits) → Sz (.set S) (wt S)
   | cat {r s : Re} {a b : Nat} : Sz r a → Sz s b → Sz (.cat r s) (a + b)
-  | alt {r s : Re} {a b : Nat} : Sz r a → Sz s b → Sz (.alt r s) (a + b)
+  | alt {r s : Re} {a b : Nat} : Sz r a → Sz s b → Sz (.alt r s) (a + b + 1)
   | star {r : Re} {a : Nat} : Sz r a → Sz (.star r) (a + 1)
   | plus {r : Re} {a : Nat} : Sz r a → Sz (.cat r (.star r)) (a + 1)
   | mono {r : Re} {a b : Nat} : Sz r a → a ≤ b → Sz r b
@@ -47,11 +47,7 @@ theorem sz_zero : ∀ {r : Re} {k : Nat}, Sz r k → k = 0 → ∀ w, Matches r 
     obtain ⟨u, v, rfl, hu, hv⟩ := matches_cat_iff.mp hw
     rw [ih1 (by omega) u hu, ih2 (by omega) v hv]
     rfl
-  | alt _ _ ih1 ih2 =>
-    intro hk w hw
-    rcases matches_alt_iff.mp hw with hw | hw
-    · exact ih1 (by omega) w hw
-    · exact ih2 (by omega) w hw
+  | alt _ _ _ _ => intro hk; omega
   | star _ _ => intro hk; omega
   | plus _ _ => intro hk; omega
   | mono _ hle ih => intro hk; exact ih (by omega)
@@ -159,7 +155,7 @@ theorem invS : ∀ n, InvS n := by
             simp [hc] at h
             obtain ⟨k1, g1, l1⟩ := iCat none 0 cs' r1 cs1 (by intro x hx; cases hx) hc
             obtain ⟨k, g, l⟩ := iRest (.alt acc r1) (ka + k1 + 1) cs1 r rest
-              (Sz.mono (Sz.alt hacc g1) (by omega)) h
+              (Sz.alt hacc g1) h
             exact ⟨k, g, by simp only [List.length_cons]; omega⟩
         · simp [pAltRest, hbar] at h
           obtain ⟨rfl, rfl⟩ := h
@@ -227,7 +223,7 @@ theorem invS : ∀ n, InvS n := by
             · subst h3
               simp only [pPost] at h
               obtain ⟨k, g, l⟩ := iPost _ (ka + 1) _ r rest
-                (Sz.mono (Sz.alt ha Sz.eps) (by omega)) h
+                (Sz.alt ha Sz.eps) h
               exact ⟨k, g, by simp only [List.length_cons]; omega⟩
             · simp [pPost, h1, h2, h3] at h
               obtain ⟨rfl, rfl⟩ := h
