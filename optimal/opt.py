@@ -168,24 +168,44 @@ def solve(N=7, base=10, forms=("last", "first", "star", "ends")):
                         if not T >> k & 1:
                             continue
                         S = T & ~(1 << k)
-                        g = lambda a, b, M, c: best[(a, M, b)][c]
+                        # None = empty language; "E" = the empty word (only as a star of None)
+                        def g(a, b, M, c):
+                            v = best.get((a, M, b))
+                            return None if v is None else v[c]
+
+                        def nstar(x):
+                            return "E" if x is None else star(x)
+
+                        def ncat(*xs):
+                            if any(x is None for x in xs):
+                                return None
+                            xs = [x for x in xs if x != "E"]
+                            return xs[0] if len(xs) == 1 else cat(*xs)
+
+                        def nalt(*xs):
+                            xs = [x for x in xs if x is not None]
+                            if not xs:
+                                return None
+                            return xs[0] if len(xs) == 1 else alt(*xs)
+
                         cands = []
                         if k == i == j:
-                            cands.append(plus(g(i, i, S, ATOM)))
+                            x = g(i, i, S, ATOM)
+                            cands.append(None if x is None else plus(x))
                         elif k == i:
-                            cands.append(cat(star(g(i, i, S, ATOM)), g(i, j, S, CAT)))
+                            cands.append(ncat(nstar(g(i, i, S, ATOM)), g(i, j, S, CAT)))
                         elif k == j:
-                            cands.append(cat(g(i, j, S, CAT), star(g(j, j, S, ATOM))))
+                            cands.append(ncat(g(i, j, S, CAT), nstar(g(j, j, S, ATOM))))
                         else:
                             base_ = g(i, j, S, ALT)
                             if "star" in forms:
-                                cands.append(alt(base_, cat(g(i, k, S, CAT), star(g(k, k, S, ATOM)), g(k, j, S, CAT))))
+                                cands.append(nalt(base_, ncat(g(i, k, S, CAT), nstar(g(k, k, S, ATOM)), g(k, j, S, CAT))))
                             if "last" in forms and (i, T, k) in best:
-                                cands.append(alt(base_, cat(g(i, k, T, CAT), g(k, j, S, CAT))))
+                                cands.append(nalt(base_, ncat(g(i, k, T, CAT), g(k, j, S, CAT))))
                             if "first" in forms and (k, T, j) in best:
-                                cands.append(alt(base_, cat(g(i, k, S, CAT), g(k, j, T, CAT))))
+                                cands.append(nalt(base_, ncat(g(i, k, S, CAT), g(k, j, T, CAT))))
                         for c in cands:
-                            if offer((i, T, j), c):
+                            if c is not None and offer((i, T, j), c):
                                 changed = True
     full = (1 << N) - 1
     return best[(0, full, 0)][ALT]
