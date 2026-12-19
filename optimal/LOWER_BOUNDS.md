@@ -263,3 +263,29 @@ Exact values found by `word_cover.py` (multi-walk mode): `G(1,1) = 9`,
 `G(inf,1) = 12` (several structurally different optima, e.g.
 `03 | 02 23 | (01|02 21)(11|12 21)*(13|12 23)`), consistent with the product
 formula `prod(4 or 3)`.
+
+## Machine-checked: 76 characters (Lean)
+
+`lean/Div7/Lower.lean` proves, with only the three standard axioms and no
+`native_decide`:
+
+    theorem div7_lower (s : String) (h : ∀ w, GrepX s w ↔ IsDiv7 w) : 76 ≤ s.length
+
+for *every* pattern string of the model in `Model.lean` (digits, bracket
+expressions with ranges, `( )`, `|`, `*`, `+`, `?`), not only for those
+produced by a construction.
+
+The proof avoids automata.  The typing lemma is replaced by an induction over
+the regex in which a subexpression `r` is considered inside a *rectangle* of
+contexts `X × Y` (all `x ++ w ++ y` with `x ∈ X`, `w ∈ L(r)`, `y ∈ Y` are
+multiples of 7).  The contexts of the operands of every operator again form
+rectangles (`X × L(s)Y` and `X L(r) × Y` for a concatenation,
+`X L(r*) × L(r*) Y` for a star), so the induction closes; a leaf in a rectangle
+has one residue and one digit class, because digits permute residues.  The
+counted quantities are the (residue, digit) pairs occurring inside words (70 in
+total) and the ways a word can start (7 in total, each beyond the first costing
+an operator character); a second induction over the fuel-based parser shows
+that the pattern string is at least as long as the bound.
+
+This rectangle induction is the vehicle for any stronger bound: a better
+counting argument only has to be stated as an invariant of rectangles.
