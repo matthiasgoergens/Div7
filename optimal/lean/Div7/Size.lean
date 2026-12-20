@@ -278,4 +278,207 @@ theorem parse_sz {s : String} {r : Re} (h : parse s = some r) : ∃ k, Sz r k �
     exact ⟨k, g, by simp at l; omega⟩
   · cases h
 
+/-! ## The same weight with the parentheses around the body of a star
+
+`SzF t r k`: as `Sz`, and a `*`, `+` or `?` behind something that is not a single
+character, a bracket, a group or another starred part costs the two parentheses of the
+group as well.  The flag `t` says that `r` can take such an operator as it stands. -/
+
+inductive SzF : Bool → Re → Nat → Prop
+  | eps {t : Bool} : SzF t .eps 0
+  | set {t : Bool} (S : List Char) : (∀ c ∈ S, c ∈ digits) → SzF t (.set S) (wt S)
+  | cat {t1 t2 : Bool} {r s : Re} {a b : Nat} : SzF t1 r a → SzF t2 s b → SzF false (.cat r s) (a + b)
+  | alt {t1 t2 : Bool} {r s : Re} {a b : Nat} : SzF t1 r a → SzF t2 s b →
+      SzF false (.alt r s) (a + b + 1)
+  | opt {r : Re} {a : Nat} : SzF true r a → SzF true (.alt r .eps) (a + 1)
+  | star {r : Re} {a : Nat} : SzF true r a → SzF true (.star r) (a + 1)
+  | plus {r : Re} {a : Nat} : SzF true r a → SzF true (.cat r (.star r)) (a + 1)
+  | par {r : Re} {a : Nat} : SzF false r a → SzF true r (a + 2)
+  | weak {r : Re} {a : Nat} : SzF true r a → SzF false r a
+  | mono {t : Bool} {r : Re} {a b : Nat} : SzF t r a → a ≤ b → SzF t r b
+
+def ResF (t : Bool) (r : Re) (rest : List Char) (budget : Nat) : Prop :=
+  ∃ k, SzF t r k ∧ k + rest.length ≤ budget
+
+def InvF (n : Nat) : Prop :=
+  (∀ cs r rest, pAlt n cs = some (r, rest) → ResF false r rest cs.length) ∧
+  (∀ acc ka cs r rest, SzF false acc ka → pAltRest n acc cs = some (r, rest) →
+    ResF false r rest (ka + cs.length)) ∧
+  (∀ acc ka cs r rest, (∀ x, acc = some x → SzF false x ka) → pCat n acc cs = some (r, rest) →
+    ResF false r rest (ka + cs.length)) ∧
+  (∀ a ka cs r rest, SzF true a ka → pPost n a cs = some (r, rest) →
+    ResF true r rest (ka + cs.length)) ∧
+  (∀ cs r rest, pAtom n cs = some (r, rest) → ResF true r rest cs.length)
+
+theorem resF_getD {acc : Option Re} {ka : Nat} (cs : List Char)
+    (h : ∀ x, acc = some x → SzF false x ka) : ResF false (acc.getD .eps) cs (ka + cs.length) := by
+  cases acc with
+  | none => exact ⟨0, SzF.eps, by omega⟩
+  | some x => exact ⟨ka, h x rfl, by omega⟩
+
+theorem invF : ∀ n, InvF n := by
+  intro n
+  induction n with
+  | zero =>
+    refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    · intro cs r rest h; simp [pAlt] at h
+    · intro acc ka cs r rest _ h; simp [pAltRest] at h
+    · intro acc ka cs r rest _ h; simp [pCat] at h
+    · intro a ka cs r rest _ h; simp [pPost] at h
+    · intro cs r rest h; simp [pAtom] at h
+  | succ n ih =>
+    obtain ⟨iAlt, iRest, iCat, iPost, iAtom⟩ := ih
+    refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    · -- pAlt
+      intro cs r rest h
+      unfold pAlt at h
+      cases hc : pCat n none cs with
+      | none => simp [hc] at h
+      | some pr =>
+        obtain ⟨r1, cs1⟩ := pr
+        simp [hc] at h
+        obtain ⟨k1, g1, l1⟩ := iCat none 0 cs r1 cs1 (by intro x hx; cases hx) hc
+        obtain ⟨k, g, l⟩ := iRest r1 k1 cs1 r rest g1 h
+        exact ⟨k, g, by omega⟩
+    · -- pAltRest
+      intro acc ka cs r rest hacc h
+      cases cs with
+      | nil =>
+        simp [pAltRest] at h
+        obtain ⟨rfl, rfl⟩ := h
+        exact ⟨ka, hacc, by omega⟩
+      | cons c cs' =>
+        by_cases hbar : c = '|'
+        · subst hbar
+          simp only [pAltRest] at h
+          cases hc : pCat n none cs' with
+          | none => simp [hc] at h
+          | some pr =>
+            obtain ⟨r1, cs1⟩ := pr
+            simp [hc] at h
+            obtain ⟨k1, g1, l1⟩ := iCat none 0 cs' r1 cs1 (by intro x hx; cases hx) hc
+            obtain ⟨k, g, l⟩ := iRest (.alt acc r1) (ka + k1 + 1) cs1 r rest
+              (SzF.alt hacc g1) h
+            exact ⟨k, g, by simp only [List.length_cons]; omega⟩
+        · simp [pAltRest, hbar] at h
+          obtain ⟨rfl, rfl⟩ := h
+          exact ⟨ka, hacc, by omega⟩
+    · -- pCat
+      intro acc ka cs r rest hacc h
+      cases cs with
+      | nil =>
+        simp [pCat] at h
+        obtain ⟨rfl, rfl⟩ := h
+        exact resF_getD _ hacc
+      | cons c cs' =>
+        by_cases hbar : c = '|'
+        · subst hbar
+          simp [pCat] at h
+          obtain ⟨rfl, rfl⟩ := h
+          exact resF_getD _ hacc
+        · by_cases hpar : c = ')'
+          · subst hpar
+            simp [pCat] at h
+            obtain ⟨rfl, rfl⟩ := h
+            exact resF_getD _ hacc
+          · cases ha : pAtom n (c :: cs') with
+            | none => simp [pCat, hbar, hpar, ha] at h
+            | some pr =>
+              obtain ⟨a, cs1⟩ := pr
+              cases hp : pPost n a cs1 with
+              | none => simp [pCat, hbar, hpar, ha, hp] at h
+              | some pr2 =>
+                obtain ⟨p, cs2⟩ := pr2
+                simp [pCat, hbar, hpar, ha, hp] at h
+                obtain ⟨k1, g1, l1⟩ := iAtom _ a cs1 ha
+                obtain ⟨k2, g2, l2⟩ := iPost a k1 cs1 p cs2 g1 hp
+                cases acc with
+                | none =>
+                  obtain ⟨k, g, l⟩ := iCat (some p) (ka + k2) cs2 r rest
+                    (by intro x hx; cases hx; exact SzF.weak (SzF.mono g2 (by omega))) h
+                  exact ⟨k, g, by omega⟩
+                | some y =>
+                  obtain ⟨k, g, l⟩ := iCat (some (.cat y p)) (ka + k2) cs2 r rest
+                    (by intro x hx; cases hx
+                        exact SzF.cat (hacc y rfl) g2) h
+                  exact ⟨k, g, by omega⟩
+    · -- pPost
+      intro a ka cs r rest ha h
+      cases cs with
+      | nil =>
+        simp [pPost] at h
+        obtain ⟨rfl, rfl⟩ := h
+        exact ⟨ka, ha, by omega⟩
+      | cons c cs' =>
+        by_cases h1 : c = '*'
+        · subst h1
+          simp only [pPost] at h
+          obtain ⟨k, g, l⟩ := iPost _ (ka + 1) _ r rest
+            (SzF.star ha) h
+          exact ⟨k, g, by simp only [List.length_cons]; omega⟩
+        · by_cases h2 : c = '+'
+          · subst h2
+            simp only [pPost] at h
+            obtain ⟨k, g, l⟩ := iPost _ (ka + 1) _ r rest
+              (SzF.plus ha) h
+            exact ⟨k, g, by simp only [List.length_cons]; omega⟩
+          · by_cases h3 : c = '?'
+            · subst h3
+              simp only [pPost] at h
+              obtain ⟨k, g, l⟩ := iPost _ (ka + 1) _ r rest
+                (SzF.opt ha) h
+              exact ⟨k, g, by simp only [List.length_cons]; omega⟩
+            · simp [pPost, h1, h2, h3] at h
+              obtain ⟨rfl, rfl⟩ := h
+              exact ⟨ka, ha, by omega⟩
+    · -- pAtom
+      intro cs r rest h
+      cases cs with
+      | nil => simp [pAtom] at h
+      | cons c cs' =>
+        by_cases h1 : c = '('
+        · subst h1
+          simp only [pAtom] at h
+          cases hc : pAlt n cs' with
+          | none => simp [hc] at h
+          | some pr =>
+            obtain ⟨r1, cs1⟩ := pr
+            simp [hc] at h
+            split at h
+            · simp at h
+              obtain ⟨rfl, rfl⟩ := h
+              obtain ⟨k, g, l⟩ := iAlt cs' _ _ hc
+              exact ⟨k + 2, SzF.par g, by simp only [List.length_cons] at l ⊢; omega⟩
+            · simp at h
+        · by_cases h2 : c = '['
+          · subst h2
+            simp only [pAtom] at h
+            cases hc : parseBracket [] cs' with
+            | none => simp [hc] at h
+            | some pr =>
+              obtain ⟨S, cs1⟩ := pr
+              simp [hc] at h
+              obtain ⟨rfl, rfl⟩ := h
+              have := parseBracket_lt _ [] cs' S cs1 (Nat.le_refl _) hc
+              have := wt_le S
+              exact ⟨wt S, SzF.set S (parseBracket_digits _ [] cs' S cs1 (Nat.le_refl _) (by simp) hc), by simp only [List.length_cons]; omega⟩
+          · rw [pAtom_lit n c cs' h1 h2] at h
+            split at h
+            · rename_i hcd
+              simp at h
+              obtain ⟨rfl, rfl⟩ := h
+              have hw : wt [c] = 1 := by simp [wt]
+              exact ⟨wt [c], SzF.set [c] (by simpa using hcd), by simp only [List.length_cons]; omega⟩
+            · simp at h
+
+theorem parse_szf {s : String} {r : Re} (h : parse s = some r) : ∃ k, SzF false r k ∧ k ≤ s.length := by
+  unfold parse at h
+  split at h
+  · rename_i r' heq
+    cases h
+    obtain ⟨k, g, l⟩ := (invF _).1 _ _ _ heq
+    have hl : s.toList.length = s.length := String.length_toList
+    exact ⟨k, g, by simp at l; omega⟩
+  · cases h
+
 end Div7

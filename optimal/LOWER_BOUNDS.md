@@ -667,12 +667,49 @@ last third absorb the two incomplete rounds.
 `hv` now evaluates to 368 = 305 + 63: one for each of the 63 steps of the
 recurrence. The upper bound is still 10,791.
 
-Not yet used: parentheses (the star of a level has a body that is not a single
-atom, so it needs two more characters; that would be another 126 if it can be
-attached to the same star), brackets (a bracket with two digits has four
+## Machine-checked: 432 characters (the parentheses of the stars)
+
+    theorem div7_lower_432 (s : String) (h : ∀ w, GrepX s w ↔ IsDiv7 w) : 432 ≤ s.length
+
+Same three axioms; this theorem replaces `div7_lower_368` in `Levels.lean`.
+The weight now also counts the two parentheses of a group
+that carries a `*`, `+` or `?`. The parser gives them: a postfix operator
+applies to a single character, a bracket, a group or another starred part,
+and nothing else. `SzF` in `Size.lean` and `SzB` in `Double.lean` carry a flag
+for "can take a postfix operator as it stands"; a concatenation or a union
+gets the flag only by paying 2 (`par`).
+
+The star of a level with two or more residues has a body that is not a single
+character or bracket (the star of single characters stays at one residue), so
+below the chain of `*`, `+`, `?` there is a group (`atom_step`). That would be
+2 more at each of the 63 steps, 126 in all. It is only 64, and the loss is
+real: in the case where the rounds of the star cut the block of `w_j`, the
+same star serves the level `C` and the level `C - j`, and the two share one
+pair of parentheses. `(a|bc*d)*` again: `(a)*` is what is hard for `C - j`,
+and it borrows the parentheses of the outer group.
+
+So hardness has two forms (`HardC`): every expression that covers a high
+power of the walk weighs `f`, and every body of a star that covers the walk
+once weighs `f - 3` (`f - 1` for a single residue, whose star may sit on a
+bracket). The second is what the cut case uses for `C - j`, and it is what
+`star_step` proves for `C`. The recurrence becomes
+
+    f(C) ≥ min over l0 ≠ j of  f(C - l0) + g(C - j) + #digits(l0 → j) + #digits(j → l0) + 3
+    g(D) = f(D) - 2  if D has two or more residues,  f(D) otherwise
+
+One of the two parts keeps its parentheses, the other may share them. Against
+368 that is +2 at every level of two residues (32 of them in the tree for
+seven residues): 432. The upper bound is still 10,791.
+
+The transformations of the proof (cutting out a starred part, dropping an
+operator) keep the flag, because they replace a starred part by the empty
+word or a starred part, and a union by one of its branches inside the same
+group.
+
+Not yet used: brackets (a bracket with two digits has four
 characters and is counted as two), and a computed base case for three
 residues. For the last one there is a search in the weight that the proof
-counts (letters and stars 1, union and the empty word free;
+counted before the parentheses (letters and stars 1, union and the empty word free;
 `tsearch/src/bin/coverw.rs`). On a two-residue test walk it finds
 `((00)? (01 (11)? (11)? 10)?)*` at cost 6: short runs are cheaper as `x?x?`
 than as `x*`, so the walks have to be long before a computed base beats the

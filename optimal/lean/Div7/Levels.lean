@@ -8,13 +8,17 @@ that every typed expression covering it has weight at least `f` on the edges
 inside `C`.
 
 * `hypC_single`: for one residue, the number of digits that loop there, plus one for the `*`.
-* `star_step`, `top_all`: the star around a body that covers the walks of the level
-  below is one operator that neither part has counted.
-* `hypC_step`: `f(C) ≥ f(C - l0) + f(C - j) + (digits leading from l0 to j or back) + 1`
-  for some `l0 ≠ j` in `C`.
-* `hv`: the least value that this recurrence allows; `hv_seven`: it is 368 for
+* `star_step`, `body_step`: the body of a star that covers the walk of the level already
+  has the weight of the two parts and the edges between them.
+* `atom_step`, `top_all`: that body is a group, so the star costs one operator and two
+  parentheses that neither part has counted, unless the same star is also the star of
+  the part without `j`; then the two share the parentheses.
+* `hypC_step`: `f(C) ≥ f(C - l0) + g(C - j) + (digits leading from l0 to j or back) + 3`
+  for some `l0 ≠ j` in `C`, where `g` is `f` less the two parentheses when the part has
+  more than one residue.
+* `hv`: the least value that this recurrence allows, less two; `hv_seven`: it is 430 for
   the seven residues.
-* `div7_lower_368`: every pattern for the multiples of 7 has at least 368
+* `div7_lower_432`: every pattern for the multiples of 7 has at least 432
   characters.
 -/
 
@@ -193,11 +197,12 @@ variable {C : List Nat} {fv : Nat → Nat} {an : Nat → Nat} {wk : Nat → List
 /-- The body of a star that covers a block of every walk of the level below and reads all the
 edges already has the weight of the two parts and the edges between them.  When the rounds
 of the star cut the block of `wk j`, the body without the cut-out part has rounds that avoid
-`j` and a word that visits `j`, so it has an operator to spare (`szp_drop`). -/
+`j` and a word that visits `j`, so it has an operator to spare (`szb_drop`). -/
 theorem star_step (hnd : C.Nodup) (h7 : ∀ c ∈ C, c < 7)
-    (hyp : ∀ l ∈ C, GoodC C (fv l) l (an l) (wk l)) (hC : C ≠ []) {Fb : Nat}
-    (hFb : ∀ l0 ∈ C, ∀ j ∈ C, l0 ≠ j → Fb ≤ fv l0 + fv j + (rpairs l0 j).length)
-    {Q : Re} {q c : Nat} (hs : SzP (inC C) (fun _ => True) Q c q) (hc : c < 7)
+    (hyp : ∀ l ∈ C, GoodC C (fv l) l (an l) (wk l)) (hC : C ≠ []) {Fb e : Nat}
+    (he : ∀ j ∈ C, (if (C.erase j).length ≤ 1 then 1 else 3) ≤ e + 1)
+    (hFb : ∀ l0 ∈ C, ∀ j ∈ C, l0 ≠ j → Fb + e ≤ fv l0 + fv j + (rpairs l0 j).length)
+    {t : Bool} {Q : Re} {q c : Nat} (hs : SzB (inC C) t Q c q) (hc : c < 7)
     (ht : Typed Q c c)
     (hbig : ∀ l ∈ C, Cov (.star Q) c (an l) (pw (wk l) (3 * thr Fb)))
     (huse : ∀ l0 ∈ C, ∀ j ∈ C, ∀ p ∈ rpairs l0 j, PairUse Q c p) : Fb ≤ q := by
@@ -231,7 +236,7 @@ theorem star_step (hnd : C.Nodup) (h7 : ∀ c ∈ C, c < 7)
   · obtain ⟨l, hl, hb⟩ := big1
     exact absurd hb (h l hl)
   · have gj := hyp j hj
-    obtain ⟨k1a, k1b, hsum1, hsa, hsb⟩ := szp_split (P := inC C) (P1 := inC (C.erase j))
+    obtain ⟨k1a, k1b, hsum1, hsa, hsb⟩ := szb_split (P := inC C) (P1 := inC (C.erase j))
       (P2 := R l0 j)
       (fun q t h => ⟨List.mem_of_mem_erase h.1, List.mem_of_mem_erase h.2⟩)
       (fun q t h => by
@@ -244,25 +249,22 @@ theorem star_step (hnd : C.Nodup) (h7 : ∀ c ∈ C, c < 7)
         rcases h2 with ⟨_, rfl⟩ | ⟨rfl, _⟩
         · exact ht rfl
         · exact hq rfl)
-      (V1 := fun _ => True) (V2 := fun _ => False)
-      (fun _ h => h) (fun v h => h.elim) (fun v _ h => h)
       hs' c hc hr.ty
     have havb : ∀ M, Av j (an j) (pw (wk j) M) := by
       intro M u1 u2 hu
       obtain ⟨t1, t2, ht12, hr12⟩ := pw_states gj.lt gj.closed _ u1 u2 hu
       rw [hr12]
       exact (gj.inside t1 t2 ht12).2
-    have key : fv j ≤ k1a := by
+    have key : fv j ≤ k1a + e := by
       by_cases hbj : Big an wk Q c q j
       · obtain ⟨p, q', hm, hp⟩ := hbj
         have hav : Av j (rs c p) (pw (wk j) (thr q)) := by rw [hp]; exact havb _
         rcases hr.inn p _ q' hm hav with ⟨p', q'', hm', hs2⟩ | hdd
-        · exact gj.hard Q' k1a c c hsa hc hr.ty
-            (cov_pw_le ⟨p', q'', hm', hs2.trans hp⟩ (thr_mono (by omega)))
+        · exact Nat.le_trans (gj.hard.1 t Q' k1a c c hsa hc hr.ty
+            (cov_pw_le ⟨p', q'', hm', hs2.trans hp⟩ (thr_mono (by omega)))) (Nat.le_add_right _ _)
         · rw [hp] at hdd
           exact absurd hdd (hd _ (Nat.le_refl _))
       · -- the rounds cut the block of `wk j`
-        have hT : thr k1a ≤ thr Fb := thr_mono (by omega)
         have e3 : pw (wk j) (3 * thr Fb) =
             pw (wk j) (thr Fb) ++ pw (wk j) (thr Fb) ++ pw (wk j) (thr Fb) := by
           rw [show 3 * thr Fb = thr Fb + thr Fb + thr Fb by omega, pw_add, pw_add]
@@ -314,16 +316,18 @@ theorem star_step (hnd : C.Nodup) (h7 : ∀ c ∈ C, c < 7)
           obtain ⟨pv, qv, hmv, hsv⟩ := hr.vis x (d :: y) hxy hx
           by_cases hav2 : ∃ u, Matches Q' u ∧ Av j c u
           · obtain ⟨Q2, k', hk', hs2, hsub, hall⟩ :=
-              szp_drop hsa c hc hr.ty hav2 ⟨pv, qv, hmv, hsv⟩
+              szb_drop hsa c hc hr.ty hav2 ⟨pv, qv, hmv, hsv⟩
             obtain ⟨y2, y2', _, hm2⟩ := star_rounds (F' := Q2) hc ht hrest' rfl (A2 ++ B) B q' rfl
               hno2 (fun r hr' x1 y1 e hsx =>
                 hall r (hr.all r hr' (hround r x1 y1 e hsx)) (hround r x1 y1 e hsx))
             have hcov : Cov (.star Q2) c (an j) (pw (wk j) (thr Fb)) := by
               rw [hB]
               exact ⟨A2, y2, hm2, hA2⟩
-            exact gj.hard (.star Q2) k1a c c (.mono (.starIn hs2) hk') hc
-              (typed_star_mk hc (fun w hw => hr.ty w (hsub w hw)))
-              (cov_pw_le hcov hT)
+            have h := gj.hard.2 t Q2 k' c hs2 hc (fun w hw => hr.ty w (hsub w hw))
+              (cov_pw_one hcov (thr_pos _))
+            have he' := he j hj
+            generalize (if (C.erase j).length ≤ 1 then 1 else 3) = z at h he'
+            omega
           · obtain ⟨y2, y2', _, hm2⟩ := star_rounds (F' := .eps) hc ht hrest' rfl (A2 ++ B) B q'
               rfl hno2 (fun r hr' x1 y1 e hsx =>
                 absurd ⟨r, hr.all r hr' (hround r x1 y1 e hsx), hround r x1 y1 e hsx⟩ hav2)
@@ -346,17 +350,158 @@ theorem star_step (hnd : C.Nodup) (h7 : ∀ c ∈ C, c < 7)
     have h4 := hFb l0 hl0 j hj hne
     omega
 
+/-- Words of the star of an expression whose words lie in a star lie in that star. -/
+theorem star_into {F G : Re} (h : ∀ u, Matches F u → Matches (.star G) u) :
+    ∀ {x : Re} {w : List Char}, Matches x w → x = .star F → Matches (.star G) w := by
+  intro x w hm
+  induction hm with
+  | set _ => intro hx; cases hx
+  | eps => intro hx; cases hx
+  | cat _ _ _ _ => intro hx; cases hx
+  | altL _ _ => intro hx; cases hx
+  | altR _ _ => intro hx; cases hx
+  | starNil => intro _; exact .starNil
+  | @starCons r' x rest h1 h2 _ ih2 =>
+    intro hx
+    cases hx
+    exact star_append (h x h1) rfl (ih2 rfl)
+
+/-- The body of a star that covers the walk of the level. -/
+theorem body_step (hnd : C.Nodup) (h7 : ∀ c ∈ C, c < 7)
+    (hyp : ∀ l ∈ C, GoodC C (fv l) l (an l) (wk l)) (hC : C ≠ []) {Fb e : Nat}
+    (he : ∀ j ∈ C, (if (C.erase j).length ≤ 1 then 1 else 3) ≤ e + 1)
+    (hFb : ∀ l0 ∈ C, ∀ j ∈ C, l0 ≠ j → Fb + e ≤ fv l0 + fv j + (rpairs l0 j).length)
+    {i : Nat} {W : List Char}
+    (hblocks : ∀ l ∈ C, ∃ p q, W = p ++ pw (wk l) (3 * thr Fb) ++ q ∧ rs i p = an l)
+    (htour : ∀ l0 ∈ C, ∀ j ∈ C, ∀ p ∈ rpairs l0 j, ∃ x y, W = x ++ p.2 :: y ∧ rs i x = p.1)
+    {t : Bool} {F : Re} {a k : Nat} (hsF : SzB (inC C) t F a k) (ha : a < 7) (hF : Typed F a a)
+    (hcov : Cov (.star F) a i W) : Fb ≤ k := by
+  obtain ⟨p0, q0, hmt, hp0⟩ := hcov
+  refine star_step hnd h7 hyp hC he hFb hsF ha hF (fun l hl => ?_) (fun l0 hl0 j hj p hp => ?_)
+  · obtain ⟨p, q, hW, hp⟩ := hblocks l hl
+    refine ⟨p0 ++ p, q ++ q0, ?_, by rw [rs_append, hp0, hp]⟩
+    rw [hW] at hmt
+    simpa [List.append_assoc] using hmt
+  · obtain ⟨x, y, hW, hx⟩ := htour l0 hl0 j hj p hp
+    refine pairuse_star ha hF ⟨p0 ++ x, y ++ q0, ?_, by rw [rs_append, hp0, hx]⟩
+    rw [hW] at hmt
+    simpa [List.append_assoc] using hmt
+
+/-- A body that can take the star as it stands is a group, with its two parentheses, or a
+starred part whose own body is one. -/
+theorem atom_step (hnd : C.Nodup) (h7 : ∀ c ∈ C, c < 7)
+    (hyp : ∀ l ∈ C, GoodC C (fv l) l (an l) (wk l)) (hC : C ≠ []) {Fb e : Nat}
+    (he : ∀ j ∈ C, (if (C.erase j).length ≤ 1 then 1 else 3) ≤ e + 1)
+    (hFb : ∀ l0 ∈ C, ∀ j ∈ C, l0 ≠ j → Fb + e ≤ fv l0 + fv j + (rpairs l0 j).length)
+    (hC2 : ∃ l0 ∈ C, ∃ j ∈ C, l0 ≠ j)
+    {i : Nat} {W : List Char}
+    (hblocks : ∀ l ∈ C, ∃ p q, W = p ++ pw (wk l) (3 * thr Fb) ++ q ∧ rs i p = an l)
+    (htour : ∀ l0 ∈ C, ∀ j ∈ C, ∀ p ∈ rpairs l0 j, ∃ x y, W = x ++ p.2 :: y ∧ rs i x = p.1) :
+    ∀ {t : Bool} {F : Re} {a k : Nat}, SzB (inC C) t F a k → t = true → a < 7 → Typed F a a →
+      Cov (.star F) a i W → Fb + 2 ≤ k := by
+  -- the star of single characters stays at one residue
+  have hshort : ∀ {F : Re} {a : Nat}, a < 7 → Typed F a a → (∀ w, Matches F w → w.length ≤ 1) →
+      ¬ Cov (.star F) a i W := by
+    intro F a ha hF hlen ⟨p0, q0, hmt, hp0⟩
+    have hv : ∀ x, x ≠ a → ∀ pr : Nat × Char, pr.1 = x →
+        (∃ x' y, W = x' ++ pr.2 :: y ∧ rs i x' = pr.1) → False := by
+      intro x hxa pr hpr ⟨x', y, hW, hx'⟩
+      rw [hW] at hmt
+      obtain ⟨p1, q1, h1, hs1⟩ := star_vis hF (fun h => hxa h.symm) ha hmt rfl (p0 ++ x')
+        (pr.2 :: y ++ q0) (by simp [List.append_assoc]) (by rw [rs_append, hp0, hx', hpr])
+      have hl := hlen _ h1
+      cases p1 with
+      | nil =>
+        rw [rs_nil ha] at hs1
+        exact hxa hs1.symm
+      | cons c p1' =>
+        have hq : p1' ++ q1 = [] := by
+          simp only [List.cons_append, List.length_cons] at hl
+          exact List.eq_nil_of_length_eq_zero (by omega)
+        obtain ⟨rfl, rfl⟩ := List.append_eq_nil_iff.mp hq
+        have h2 := hF _ h1
+        rw [List.append_nil] at h2
+        exact hxa (hs1.symm.trans h2)
+    obtain ⟨l0, hl0, j, hj, hne⟩ := hC2
+    by_cases hl0a : l0 = a
+    · obtain ⟨d, hd1, hd2⟩ := edge (h7 j hj) (h7 l0 hl0)
+      have hmem : (j, d) ∈ rpairs l0 j := by
+        unfold rpairs
+        exact List.mem_append.mpr (.inr (List.mem_map.mpr
+          ⟨d, List.mem_filter.mpr ⟨hd1, by simpa using hd2⟩, rfl⟩))
+      exact hv j (fun h => hne (hl0a.trans h.symm)) (j, d) rfl (htour l0 hl0 j hj (j, d) hmem)
+    · obtain ⟨d, hd1, hd2⟩ := edge (h7 l0 hl0) (h7 j hj)
+      have hmem : (l0, d) ∈ rpairs l0 j := by
+        unfold rpairs
+        exact List.mem_append.mpr (.inl (List.mem_map.mpr
+          ⟨d, List.mem_filter.mpr ⟨hd1, by simpa using hd2⟩, rfl⟩))
+      exact hv l0 hl0a (l0, d) rfl (htour l0 hl0 j hj (l0, d) hmem)
+  intro t F a k h
+  induction h with
+  | emp hE =>
+    intro _ ha hF hcov
+    exact absurd hcov (hshort ha hF (fun w hw => absurd hw (hE w)))
+  | eps =>
+    intro _ ha hF hcov
+    exact absurd hcov (hshort ha hF (fun w hw => by rw [matches_eps_iff.mp hw]; simp))
+  | setIn S _ =>
+    intro _ ha hF hcov
+    exact absurd hcov (hshort ha hF (fun w hw => by
+      obtain ⟨c, rfl, _⟩ := matches_set_iff.mp hw
+      simp))
+  | setOut S _ =>
+    intro _ ha hF hcov
+    exact absurd hcov (hshort ha hF (fun w hw => by
+      obtain ⟨c, rfl, _⟩ := matches_set_iff.mp hw
+      simp))
+  | cat _ _ _ _ _ => intro ht; cases ht
+  | alt _ _ _ _ => intro ht; cases ht
+  | opt _ ih =>
+    intro _ ha hF ⟨p, q, hm, hp⟩
+    have := ih rfl ha (fun w hw => hF w (.altL hw)) ⟨p, q, star_into (fun u hu => by
+      rcases matches_alt_iff.mp hu with h | h
+      · exact star_single h
+      · rw [matches_eps_iff.mp h]; exact .starNil) hm rfl, hp⟩
+    omega
+  | star _ ih =>
+    intro _ ha hF ⟨p, q, hm, hp⟩
+    obtain ⟨_, hF1⟩ := typed_star ha hF
+    have := ih rfl ha hF1 ⟨p, q, star_into (fun u hu => hu) hm rfl, hp⟩
+    omega
+  | @plus F a k _ ih =>
+    intro _ ha hF ⟨p, q, hm, hp⟩
+    by_cases hFn : ∃ x, Matches F x
+    · obtain ⟨_, hF1⟩ := typed_plus ha hF hFn
+      have := ih rfl ha hF1 ⟨p, q, star_into (fun u hu => by
+        obtain ⟨u1, u2, rfl, h1, h2⟩ := matches_cat_iff.mp hu
+        exact .starCons h1 h2) hm rfl, hp⟩
+      omega
+    · exact absurd ⟨p, q, hm, hp⟩ (hshort ha hF (fun w hw => by
+        obtain ⟨u1, u2, _, h1, _⟩ := matches_cat_iff.mp hw
+        exact absurd ⟨u1, h1⟩ hFn))
+  | par hs _ =>
+    intro _ ha hF hcov
+    have := body_step hnd h7 hyp hC he hFb hblocks htour hs ha hF hcov
+    omega
+  | weak _ _ => intro ht; cases ht
+  | mono _ hle ih =>
+    intro ht ha hF hcov
+    have := ih ht ha hF hcov
+    omega
+
 /-- Covering a high power of the walk of the level needs a star around a body as in
-`star_step`: one operator more. -/
+`star_step`: one operator more, and the parentheses of the body. -/
 theorem top_all (hnd : C.Nodup) (h7 : ∀ c ∈ C, c < 7)
-    (hyp : ∀ l ∈ C, GoodC C (fv l) l (an l) (wk l)) (hC : C ≠ []) {Fb : Nat}
-    (hFb : ∀ l0 ∈ C, ∀ j ∈ C, l0 ≠ j → Fb ≤ fv l0 + fv j + (rpairs l0 j).length)
+    (hyp : ∀ l ∈ C, GoodC C (fv l) l (an l) (wk l)) (hC : C ≠ []) {Fb e : Nat}
+    (he : ∀ j ∈ C, (if (C.erase j).length ≤ 1 then 1 else 3) ≤ e + 1)
+    (hFb : ∀ l0 ∈ C, ∀ j ∈ C, l0 ≠ j → Fb + e ≤ fv l0 + fv j + (rpairs l0 j).length)
+    (hC2 : ∃ l0 ∈ C, ∃ j ∈ C, l0 ≠ j)
     {i : Nat} {W : List Char} (hi : i < 7) (hWc : rs i W = i) (hWin : Inside C i W)
     (hWlen : 2 ≤ W.length)
     (hblocks : ∀ l ∈ C, ∃ p q, W = p ++ pw (wk l) (3 * thr Fb) ++ q ∧ rs i p = an l)
     (htour : ∀ l0 ∈ C, ∀ j ∈ C, ∀ p ∈ rpairs l0 j, ∃ x y, W = x ++ p.2 :: y ∧ rs i x = p.1) :
-    ∀ {E : Re} {a k : Nat}, SzP (inC C) (fun _ => True) E a k → ∀ b, a < 7 → Typed E a b →
-      Cov E a i (pw W (thr k)) → Fb + 1 ≤ k := by
+    ∀ {t : Bool} {E : Re} {a k : Nat}, SzB (inC C) t E a k → ∀ b, a < 7 → Typed E a b →
+      Cov E a i (pw W (thr k)) → Fb + 3 ≤ k := by
   have hedge : ∀ M u1 c u2, pw W M = u1 ++ c :: u2 → inC C (rs i u1) (rs (rs i u1) [c]) := by
     intro M u1 c u2 e
     have hin := inside_pw hi hWc hWin M
@@ -369,19 +514,7 @@ theorem top_all (hnd : C.Nodup) (h7 : ∀ c ∈ C, c < 7)
     simp only [pw_length, List.length_nil] at h1
     have : 1 * 2 ≤ M * W.length := Nat.mul_le_mul hM hWlen
     omega
-  have hstar : ∀ {F : Re} {a k : Nat}, SzP (inC C) (fun _ => True) F a k → a < 7 → Typed F a a →
-      Cov (.star F) a i W → Fb ≤ k := by
-    intro F a k hsF ha hF ⟨p0, q0, hmt, hp0⟩
-    refine star_step hnd h7 hyp hC hFb hsF ha hF (fun l hl => ?_) (fun l0 hl0 j hj p hp => ?_)
-    · obtain ⟨p, q, hW, hp⟩ := hblocks l hl
-      refine ⟨p0 ++ p, q ++ q0, ?_, by rw [rs_append, hp0, hp]⟩
-      rw [hW] at hmt
-      simpa [List.append_assoc] using hmt
-    · obtain ⟨x, y, hW, hx⟩ := htour l0 hl0 j hj p hp
-      refine pairuse_star ha hF ⟨p0 ++ x, y ++ q0, ?_, by rw [rs_append, hp0, hx]⟩
-      rw [hW] at hmt
-      simpa [List.append_assoc] using hmt
-  intro E a k h
+  intro t E a k h
   induction h with
   | emp hE =>
     intro b _ _ ⟨p, q, hm, _⟩
@@ -392,21 +525,21 @@ theorem top_all (hnd : C.Nodup) (h7 : ∀ c ∈ C, c < 7)
     simp only [List.length_append, pw_length, List.length_nil] at h1
     have : 1 * 2 ≤ thr 0 * W.length := Nat.mul_le_mul (thr_pos 0) hWlen
     omega
-  | @setIn a S _ =>
+  | setIn S _ =>
     intro b _ _ ⟨p, q, hm, _⟩
     obtain ⟨c, hw, _⟩ := matches_set_iff.mp hm
     have h1 := congrArg List.length hw
     simp only [List.length_append, pw_length, List.length_cons, List.length_nil] at h1
     have : 1 * 2 ≤ thr (wt S) * W.length := Nat.mul_le_mul (thr_pos _) hWlen
     omega
-  | @setOut a S _ =>
+  | setOut S _ =>
     intro b _ _ ⟨p, q, hm, _⟩
     obtain ⟨c, hw, _⟩ := matches_set_iff.mp hm
     have h1 := congrArg List.length hw
     simp only [List.length_append, pw_length, List.length_cons, List.length_nil] at h1
     have : 1 * 2 ≤ thr 0 * W.length := Nat.mul_le_mul (thr_pos _) hWlen
     omega
-  | @cat F G a m ka kb hsF hF hsG ihF ihG =>
+  | @cat t1 t2 F G a m ka kb hsF hF hsG ihF ihG =>
     intro b ha ht hb
     by_cases hFn : ∃ x, Matches F x
     · obtain ⟨x0, hx0⟩ := hFn
@@ -414,13 +547,13 @@ theorem top_all (hnd : C.Nodup) (h7 : ∀ c ∈ C, c < 7)
       by_cases hka : ka = 0
       · subst hka
         rw [Nat.zero_add] at hb
-        have := ihG b hm7 hG (cov_cat_left0 hi hF (szp_zero hsF ha hF) (hedge _)
+        have := ihG b hm7 hG (cov_cat_left0 hi hF (szp_zero (szb_forget hsF) ha hF) (hedge _)
           (hpwne _ (thr_pos _)) hb)
         omega
       · by_cases hkb : kb = 0
         · subst hkb
           rw [Nat.add_zero] at hb
-          have := ihF m ha hF (cov_cat_right0 hi hF (szp_zero hsG hm7 hG) (hedge _)
+          have := ihF m ha hF (cov_cat_right0 hi hF (szp_zero (szb_forget hsG) hm7 hG) (hedge _)
             (hpwne _ (thr_pos _)) hb)
           omega
         · rcases cov_cat hi hWc hF (thr_add hka hkb) hb with h | h
@@ -431,7 +564,7 @@ theorem top_all (hnd : C.Nodup) (h7 : ∀ c ∈ C, c < 7)
     · obtain ⟨p, q, hm, _⟩ := hb
       obtain ⟨x, y, _, hx, _⟩ := matches_cat_iff.mp hm
       exact absurd ⟨x, hx⟩ hFn
-  | @altIn F G a ka kb hsF hsG ihF ihG =>
+  | @alt t1 t2 F G a ka kb hsF hsG ihF ihG =>
     intro b ha ht ⟨p, q, hm, hp⟩
     rcases matches_alt_iff.mp hm with hm | hm
     · have := ihF b ha (fun w hw => ht w (.altL hw))
@@ -440,28 +573,37 @@ theorem top_all (hnd : C.Nodup) (h7 : ∀ c ∈ C, c < 7)
     · have := ihG b ha (fun w hw => ht w (.altR hw))
         (cov_pw_le ⟨p, q, hm, hp⟩ (thr_mono (by omega)))
       omega
-  | @altOut F G a ka kb hnv _ _ _ _ =>
-    intro b _ _ _
-    exact absurd trivial hnv
-  | @starIn F a k hsF _ =>
+  | @opt F a k hsF ih =>
+    intro b ha ht ⟨p, q, hm, hp⟩
+    rcases matches_alt_iff.mp hm with hm | hm
+    · have := ih b ha (fun w hw => ht w (.altL hw))
+        (cov_pw_le ⟨p, q, hm, hp⟩ (thr_mono (by omega)))
+      omega
+    · have h0 := matches_eps_iff.mp hm
+      exact absurd (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp h0).1).2
+        (hpwne _ (thr_pos _))
+  | @star F a k hsF _ =>
     intro b ha ht hb
     obtain ⟨rfl, hF⟩ := typed_star ha ht
-    have := hstar hsF ha hF (cov_pw_one hb (thr_pos _))
+    have := atom_step hnd h7 hyp hC he hFb hC2 hblocks htour hsF rfl ha hF
+      (cov_pw_one hb (thr_pos _))
     omega
-  | @starOut F a k hnv _ _ =>
-    intro b _ _ _
-    exact absurd trivial hnv
-  | @plusIn F a k hsF _ =>
+  | @plus F a k hsF _ =>
     intro b ha ht hb
     obtain ⟨p, q, hm, hp⟩ := cov_pw_one hb (thr_pos _)
     obtain ⟨u, v, huv, hu, hv⟩ := matches_cat_iff.mp hm
     obtain ⟨rfl, hF⟩ := typed_plus ha ht ⟨u, hu⟩
-    have := hstar hsF ha hF ⟨p, q, by rw [huv]; exact .starCons hu hv, hp⟩
+    have := atom_step hnd h7 hyp hC he hFb hC2 hblocks htour hsF rfl ha hF
+      ⟨p, q, by rw [huv]; exact .starCons hu hv, hp⟩
     omega
-  | @plusOut F a k hnv _ _ =>
-    intro b _ _ _
-    exact absurd trivial hnv
-  | @mono E a k k' _ hle ih =>
+  | @par E a k _ ih =>
+    intro b ha ht hb
+    have := ih b ha ht (cov_pw_le hb (thr_mono (by omega)))
+    omega
+  | @weak E a k _ ih =>
+    intro b ha ht hb
+    exact ih b ha ht hb
+  | @mono t E a k k' _ hle ih =>
     intro b ha ht hb
     have := ih b ha ht (cov_pw_le hb (thr_mono hle))
     omega
@@ -473,9 +615,10 @@ end Top
 def HypC (C : List Nat) (f : Nat) : Prop := ∀ i ∈ C, ∃ w, Walk C i w ∧ HardC C f i w
 
 theorem hypC_step {C : List Nat} (hnd : C.Nodup) (h7 : ∀ c ∈ C, c < 7) (hlen : 2 ≤ C.length)
-    (fv : Nat → Nat) (hrec : ∀ l ∈ C, HypC (C.erase l) (fv l)) {Fb : Nat}
-    (hFb : ∀ l0 ∈ C, ∀ j ∈ C, l0 ≠ j → Fb ≤ fv l0 + fv j + (rpairs l0 j).length) :
-    HypC C (Fb + 1) := by
+    (fv : Nat → Nat) (hrec : ∀ l ∈ C, HypC (C.erase l) (fv l)) {Fb e : Nat}
+    (he : ∀ j ∈ C, (if (C.erase j).length ≤ 1 then 1 else 3) ≤ e + 1)
+    (hFb : ∀ l0 ∈ C, ∀ j ∈ C, l0 ≠ j → Fb + e ≤ fv l0 + fv j + (rpairs l0 j).length) :
+    HypC C (Fb + 3) := by
   intro i hi
   have ex : ∀ l, ∃ x : Nat × List Char,
       l ∈ C → GoodC C (fv l) l x.1 x.2 ∧ ∀ c ∈ x.2, c ∈ digits := by
@@ -523,15 +666,29 @@ theorem hypC_step {C : List Nat} (hnd : C.Nodup) (h7 : ∀ c ∈ C, c < 7) (hlen
     have : 3 * 1 * 1 ≤ 3 * thr Fb * (wk i).length :=
       Nat.mul_le_mul (Nat.mul_le_mul (Nat.le_refl 3) h3) h2
     omega
-  intro E k a b hs ha ht hcov
-  refine top_all hnd h7 hyp hCne hFb (h7 i hi) hc hin hWlen hm (fun l0 hl0 j hj p hp => ?_)
-    hs b ha ht hcov
-  have hpa : p ∈ allp :=
-    List.mem_flatMap.mpr ⟨l0, hl0, List.mem_flatMap.mpr ⟨j, hj, hp⟩⟩
-  obtain ⟨x, y, hWb, hx⟩ := hbm p hpa
-  refine ⟨pre ++ x, y, ?_, by rw [rs_append, hpres, hx]⟩
-  rw [hpre, hWb]
-  simp [List.append_assoc]
+  have htour : ∀ l0 ∈ C, ∀ j ∈ C, ∀ p ∈ rpairs l0 j, ∃ x y, W = x ++ p.2 :: y ∧ rs i x = p.1 := by
+    intro l0 hl0 j hj p hp
+    have hpa : p ∈ allp :=
+      List.mem_flatMap.mpr ⟨l0, hl0, List.mem_flatMap.mpr ⟨j, hj, hp⟩⟩
+    obtain ⟨x, y, hWb, hx⟩ := hbm p hpa
+    refine ⟨pre ++ x, y, ?_, by rw [rs_append, hpres, hx]⟩
+    rw [hpre, hWb]
+    simp [List.append_assoc]
+  have hC2 : ∃ l0 ∈ C, ∃ j ∈ C, l0 ≠ j := by
+    have hl : 1 ≤ (C.erase i).length := by rw [List.length_erase_of_mem hi]; omega
+    cases hC' : C.erase i with
+    | nil => rw [hC'] at hl; simp at hl
+    | cons i0 rest =>
+      have hi0 : i0 ∈ C.erase i := by rw [hC']; simp
+      exact ⟨i0, List.mem_of_mem_erase hi0, i, hi, (hnd.mem_erase_iff.mp hi0).1⟩
+  refine ⟨?_, ?_⟩
+  · intro t E k a b hs ha ht hcov
+    exact top_all hnd h7 hyp hCne he hFb hC2 (h7 i hi) hc hin hWlen hm htour hs b ha ht hcov
+  · intro t Q q c hs hc' ht hcov
+    have h := body_step hnd h7 hyp hCne he hFb hm htour hs hc' ht hcov
+    have hl : ¬ C.length ≤ 1 := by omega
+    rw [if_neg hl]
+    omega
 
 /-- The loops at `c`, as (state, digit) pairs. -/
 def loops (c : Nat) : List (Nat × Char) :=
@@ -704,24 +861,35 @@ theorem hypC_single {c : Nat} (hc : c < 7) : HypC [c] ((loops c).length + 1) := 
       obtain ⟨h1, h2, h3⟩ := hmem p hp
       exact ⟨by rw [h1]; simp, h2, by rw [h1, h3]; simp⟩)
   have hWne := hne hfin.2
-  refine ⟨W, ⟨hWne, hd, hcl, hin⟩, ?_⟩
-  intro E k a b hs ha ht hcov
-  have hst : ∀ M u1 u2, pw W M = u1 ++ u2 → rs i u1 = i := by
-    intro M u1 u2 h
-    obtain ⟨t1, t2, ht12, hr⟩ := pw_states hc hcl M u1 u2 h
-    have := hin t1 t2 ht12
-    rw [hr]
-    simpa using this
-  rcases star_needed hc hi hWne hcl hst hs b ha ht with h | ⟨k', hk', hs'⟩
-  · exact absurd hcov h
-  · obtain ⟨p0, q0, hmt, hp0⟩ := cov_pw_one hcov (thr_pos k)
-    have := szp_pairs hs' b ha ht (loops i) hfin.1 (fun p hp => by
+  refine ⟨W, ⟨hWne, hd, hcl, hin⟩, ?_, ?_⟩
+  · intro t E k a b hs0 ha ht hcov
+    have hs := szb_forget hs0
+    have hst : ∀ M u1 u2, pw W M = u1 ++ u2 → rs i u1 = i := by
+      intro M u1 u2 h
+      obtain ⟨t1, t2, ht12, hr⟩ := pw_states hc hcl M u1 u2 h
+      have := hin t1 t2 ht12
+      rw [hr]
+      simpa using this
+    rcases star_needed hc hi hWne hcl hst hs b ha ht with h | ⟨k', hk', hs'⟩
+    · exact absurd hcov h
+    · obtain ⟨p0, q0, hmt, hp0⟩ := cov_pw_one hcov (thr_pos k)
+      have := szp_pairs hs' b ha ht (loops i) hfin.1 (fun p hp => by
+        obtain ⟨h1, _, h3⟩ := hmem p hp
+        obtain ⟨x, y, hW, hx⟩ := hm p hp
+        refine ⟨⟨p0 ++ x, y ++ q0, ?_, by rw [rs_append, hp0, hx]⟩, ?_⟩
+        · rw [hW] at hmt
+          simpa [List.append_assoc] using hmt
+        · rw [h1, h3]; exact ⟨by simp, by simp⟩)
+      omega
+  · intro t Q q c' hs0 hc' ht ⟨p0, q0, hmt, hp0⟩
+    have := szp_pairs (szb_forget hs0) c' hc' ht (loops i) hfin.1 (fun p hp => by
       obtain ⟨h1, _, h3⟩ := hmem p hp
       obtain ⟨x, y, hW, hx⟩ := hm p hp
-      refine ⟨⟨p0 ++ x, y ++ q0, ?_, by rw [rs_append, hp0, hx]⟩, ?_⟩
+      refine ⟨pairuse_star hc' ht ⟨p0 ++ x, y ++ q0, ?_, by rw [rs_append, hp0, hx]⟩, ?_⟩
       · rw [hW] at hmt
         simpa [List.append_assoc] using hmt
       · rw [h1, h3]; exact ⟨by simp, by simp⟩)
+    show (loops i).length + 1 ≤ q + 1
     omega
 
 /-! ## The bound as a function of the set of residues -/
@@ -748,27 +916,31 @@ theorem lmin_le : ∀ (L : List Nat) (x : Nat), x ∈ L → lmin L ≤ x := by
       · exact Nat.le_trans (Nat.min_le_right _ _) (ih x hx)
 
 /-- All sums `f(C - l0) + f(C - j) + (pairs between l0 and j)`. -/
-def terms (rl : Nat → Nat → Nat) (gs : List (Nat × Nat)) : List Nat :=
-  gs.flatMap (fun a => (gs.filter (fun b => b.1 != a.1)).map (fun b => a.2 + b.2 + rl a.1 b.1))
+def terms (rl : Nat → Nat → Nat) (e : Nat) (gs : List (Nat × Nat)) : List Nat :=
+  gs.flatMap (fun a => (gs.filter (fun b => b.1 != a.1)).map (fun b => a.2 + b.2 + rl a.1 b.1 + e))
 
 /-- The recurrence, for a lower estimate `rl` of the number of pairs between two residues and
-`lp` of the bound for one residue. -/
+`lp` of the bound for one residue.  For more than one residue the value is the bound less the
+two parentheses of the star of the level, which the level above may share; the parts of a
+level of three or more residues are of that kind, and one of the two keeps its parentheses. -/
 def hv (rl : Nat → Nat → Nat) (lp : Nat → Nat) : Nat → List Nat → Nat
   | 0, _ => 0
   | n + 1, C =>
     if C.length ≤ 1 then lp (C.headD 0)
-    else lmin (terms rl (C.map (fun l => (l, hv rl lp n (C.erase l)))))
+    else lmin (terms rl (if C.length ≤ 2 then 0 else 2)
+      (C.map (fun l => (l, hv rl lp n (C.erase l)))))
 
 theorem hypC_mono {C : List Nat} {f f' : Nat} (h : HypC C f) (hle : f' ≤ f) : HypC C f' := by
   intro i hi
   obtain ⟨w, hw, hh⟩ := h i hi
-  exact ⟨w, hw, fun E k a b hs ha ht hc => Nat.le_trans hle (hh E k a b hs ha ht hc)⟩
+  exact ⟨w, hw, fun t E k a b hs ha ht hc => Nat.le_trans hle (hh.1 t E k a b hs ha ht hc),
+    fun t Q q c hs hc ht hcov => Nat.le_trans hle (hh.2 t Q q c hs hc ht hcov)⟩
 
 theorem hv_hyp {rl : Nat → Nat → Nat} {lp : Nat → Nat}
     (hrl : ∀ l0, l0 < 7 → ∀ j, j < 7 → rl l0 j ≤ (rpairs l0 j).length + 1)
     (hlp : ∀ c, c < 7 → lp c ≤ (loops c).length + 1) :
     ∀ (n : Nat) (C : List Nat), C.Nodup → (∀ c ∈ C, c < 7) → C.length = n + 1 →
-      HypC C (hv rl lp (n + 1) C) := by
+      HypC C (hv rl lp (n + 1) C + (if C.length ≤ 1 then 0 else 2)) := by
   intro n
   induction n with
   | zero =>
@@ -777,28 +949,52 @@ theorem hv_hyp {rl : Nat → Nat → Nat} {lp : Nat → Nat}
     | [c], _, h7 =>
       have : hv rl lp 1 [c] = lp c := by simp [hv]
       rw [this]
-      exact hypC_mono (hypC_single (h7 c (by simp))) (hlp c (h7 c (by simp)))
+      refine hypC_mono (hypC_single (h7 c (by simp))) ?_
+      show lp c + 0 ≤ _
+      exact hlp c (h7 c (by simp))
   | succ n ih =>
     intro C hnd h7 hlen
-    have hFb : ∀ l0 ∈ C, ∀ j ∈ C, l0 ≠ j → hv rl lp (n + 1 + 1) C - 1 ≤
-        hv rl lp (n + 1) (C.erase l0) + hv rl lp (n + 1) (C.erase j) + (rpairs l0 j).length := by
+    have hlen1 : ¬ C.length ≤ 1 := by omega
+    have hel : ∀ l ∈ C, (C.erase l).length = n + 1 := by
+      intro l hl
+      rw [List.length_erase_of_mem hl]
+      omega
+    obtain ⟨e, he⟩ : ∃ e, e = (if C.length ≤ 2 then 0 else 2) := ⟨_, rfl⟩
+    have hee : ∀ l ∈ C, (if (C.erase l).length ≤ 1 then 0 else 2) = e := by
+      intro l hl
+      rw [hel l hl, he, hlen]
+      split <;> split <;> omega
+    have he1 : ∀ j ∈ C, (if (C.erase j).length ≤ 1 then 1 else 3) ≤ e + 1 := by
+      intro l hl
+      rw [hel l hl, he, hlen]
+      split <;> split <;> omega
+    have hFb : ∀ l0 ∈ C, ∀ j ∈ C, l0 ≠ j → hv rl lp (n + 1 + 1) C - 1 + e ≤
+        (hv rl lp (n + 1) (C.erase l0) + (if (C.erase l0).length ≤ 1 then 0 else 2)) +
+        (hv rl lp (n + 1) (C.erase j) + (if (C.erase j).length ≤ 1 then 0 else 2)) +
+        (rpairs l0 j).length := by
       intro l0 hl0 j hj hne
-      have hlen2 : ¬ C.length ≤ 1 := by omega
+      rw [hee l0 hl0, hee j hj]
       have : hv rl lp (n + 1 + 1) C =
-          lmin (terms rl (C.map (fun l => (l, hv rl lp (n + 1) (C.erase l))))) := by
-        simp [hv, hlen2]
+          lmin (terms rl e (C.map (fun l => (l, hv rl lp (n + 1) (C.erase l))))) := by
+        rw [he]
+        simp [hv, hlen1]
       rw [this]
-      have h1 := lmin_le (terms rl (C.map (fun l => (l, hv rl lp (n + 1) (C.erase l)))))
-        (hv rl lp (n + 1) (C.erase l0) + hv rl lp (n + 1) (C.erase j) + rl l0 j)
+      have h1 := lmin_le (terms rl e (C.map (fun l => (l, hv rl lp (n + 1) (C.erase l)))))
+        (hv rl lp (n + 1) (C.erase l0) + hv rl lp (n + 1) (C.erase j) + rl l0 j + e)
         (List.mem_flatMap.mpr ⟨(l0, hv rl lp (n + 1) (C.erase l0)),
           List.mem_map.mpr ⟨l0, hl0, rfl⟩,
           List.mem_map.mpr ⟨(j, hv rl lp (n + 1) (C.erase j)), List.mem_filter.mpr
             ⟨List.mem_map.mpr ⟨j, hj, rfl⟩, by simpa using fun h => hne h.symm⟩, rfl⟩⟩)
       have h2 := hrl l0 (h7 l0 hl0) j (h7 j hj)
       omega
-    exact hypC_mono (hypC_step hnd h7 (by omega) (fun l => hv rl lp (n + 1) (C.erase l))
-      (fun l hl => ih (C.erase l) (hnd.erase l) (fun c hc => h7 c (List.mem_of_mem_erase hc))
-        (by rw [List.length_erase_of_mem hl]; omega)) hFb) (by omega)
+    have hstep := hypC_step hnd h7 (by omega)
+      (fun l => hv rl lp (n + 1) (C.erase l) + (if (C.erase l).length ≤ 1 then 0 else 2))
+      (fun l hl => by
+        have := ih (C.erase l) (hnd.erase l) (fun c hc => h7 c (List.mem_of_mem_erase hc))
+          (by rw [List.length_erase_of_mem hl]; omega)
+        exact this) he1 hFb
+    rw [if_neg hlen1]
+    exact hypC_mono hstep (by omega)
 
 /-- Number of digits that lead from `q` to `t`. -/
 def wq (q t : Nat) : Nat := if (t + 21 - 3 * q) % 7 < 3 then 2 else 1
@@ -823,7 +1019,7 @@ theorem lower_of_hyp {f : Nat} (hyp : HypC (List.range 7) f) (s : String)
       rw [hp] at hp'
       cases hp'
       exact hm
-  obtain ⟨k, hs, hk⟩ := parse_sz hp
+  obtain ⟨k, hs, hk⟩ := parse_szf hp
   obtain ⟨W, hW, hard⟩ := hyp 0 (by decide)
   have hne : pw W (thr k) ≠ [] := by
     have h1 := thr_pos k
@@ -837,24 +1033,24 @@ theorem lower_of_hyp {f : Nat} (hyp : HypC (List.range 7) f) (s : String)
   have hdiv : IsDiv7 (pw W (thr k)) :=
     ⟨hne, dig_pw hW.dig _, rs_pw (by decide) hW.closed _⟩
   have ht : Typed r 0 0 := fun w hw => isDiv7_rs ((hr w).mp hw)
-  have := hard r k 0 0 (szp_of_sz hs 0 0 (by decide) ht) (by decide) ht
+  have := hard.1 false r k 0 0 (szb_of_szf hs 0 0 (by decide) ht) (by decide) ht
     ⟨[], [], by simpa using (hr _).mpr hdiv, rs_nil (by decide)⟩
   omega
 
 set_option maxRecDepth 100000 in
 theorem hv_seven :
-    hv (fun l0 j => wq l0 j + wq j l0 + 1) (fun c => wq c c + 1) 7 (List.range 7) = 368 := by
+    hv (fun l0 j => wq l0 j + wq j l0 + 1) (fun c => wq c c + 1) 7 (List.range 7) = 430 := by
   decide +kernel
 
 /-- Every pattern that `grep -x -E` matches exactly against the multiples of 7
-has at least 368 characters. -/
-theorem div7_lower_368 (s : String) (h : ∀ w, GrepX s w ↔ IsDiv7 w) : 368 ≤ s.length := by
+has at least 432 characters. -/
+theorem div7_lower_432 (s : String) (h : ∀ w, GrepX s w ↔ IsDiv7 w) : 432 ≤ s.length := by
   have := hv_hyp (rl := fun l0 j => wq l0 j + wq j l0 + 1) (lp := fun c => wq c c + 1)
     (fun l0 h0 j hj => Nat.add_le_add_right
       (wq_rpairs l0 (List.mem_range.mpr h0) j (List.mem_range.mpr hj)) 1)
     (fun c hc => wq_loops c (List.mem_range.mpr hc))
     6 (List.range 7) (by decide) (fun c hc => List.mem_range.mp hc) (by decide)
   rw [hv_seven] at this
-  exact lower_of_hyp this s h
+  exact lower_of_hyp (hypC_mono this (by decide)) s h
 
 end Div7
